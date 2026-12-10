@@ -71,8 +71,14 @@ wss.on('connection', (ws) => {
     ws.roomCode = null;
     ws.playerId = Math.floor(Math.random() * 900000) + 100000;
     ws.playerName = `Player ${ws.playerId % 1000}`;
+    ws.isAlive = true;
+
+    ws.on('pong', () => {
+        ws.isAlive = true;
+    });
 
     ws.on('message', (message) => {
+        ws.isAlive = true;
         let data;
         try {
             data = JSON.parse(message.toString());
@@ -81,6 +87,13 @@ wss.on('connection', (ws) => {
         }
 
         const type = data.type;
+
+        if (type === 'ping') {
+            if (ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: 'pong', ts: Date.now() }));
+            }
+            return;
+        }
 
         if (type === 'create_room') {
             leaveCurrentRoom(ws);
@@ -174,6 +187,25 @@ wss.on('connection', (ws) => {
     ws.on('close', () => {
         leaveCurrentRoom(ws);
     });
+});
+
+const heartbeatInterval = setInterval(() => {
+    for (const ws of wss.clients) {
+        if (ws.isAlive === false) {
+            ws.terminate();
+            continue;
+        }
+        ws.isAlive = false;
+        try {
+            ws.ping();
+        } catch {
+            ws.terminate();
+        }
+    }
+}, 20000);
+
+wss.on('close', () => {
+    clearInterval(heartbeatInterval);
 });
 
 function generateRoomCode() {

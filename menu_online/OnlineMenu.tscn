@@ -17,10 +17,10 @@ offset_bottom = 632.0
 layout_mode = 0
 offset_right = 1104.0
 offset_bottom = 48.0
-theme_override_constants/separation = 16
+theme_override_constants/separation = 10
 
 [node name="Back" type="Button" parent="Root/TopBar" unique_id=2138651491]
-custom_minimum_size = Vector2(110, 44)
+custom_minimum_size = Vector2(90, 44)
 layout_mode = 2
 text = "Back"
 
@@ -29,18 +29,28 @@ layout_mode = 2
 text = "Nick:"
 
 [node name="NicknameLine" type="LineEdit" parent="Root/TopBar" unique_id=1958185247]
-custom_minimum_size = Vector2(200, 44)
+custom_minimum_size = Vector2(160, 44)
 layout_mode = 2
 placeholder_text = "Enter nickname"
 
 [node name="ServerUrlLabel" type="Label" parent="Root/TopBar" unique_id=601021]
 layout_mode = 2
-text = "Relay (ws://):"
+text = "Relay:"
 
 [node name="ServerUrlLine" type="LineEdit" parent="Root/TopBar" unique_id=601003]
 layout_mode = 2
 size_flags_horizontal = 3
-placeholder_text = "ws://localhost:3000 or wss://your-relay.onrender.com"
+placeholder_text = "wss://unoundet.onrender.com"
+
+[node name="PasteBtn" type="Button" parent="Root/TopBar" unique_id=601022]
+custom_minimum_size = Vector2(84, 44)
+layout_mode = 2
+text = "Paste"
+
+[node name="DefaultServerBtn" type="Button" parent="Root/TopBar" unique_id=601023]
+custom_minimum_size = Vector2(100, 44)
+layout_mode = 2
+text = "Default"
 
 [node name="StatusLabel" type="Label" parent="Root" unique_id=601004]
 layout_mode = 0

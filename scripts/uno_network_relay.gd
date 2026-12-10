@@ -19,9 +19,11 @@ var pending_url: String = ""
 var room_code: String = ""
 var player_id: int = 0
 var host_id: int = 0
+const DEFAULT_SERVER_URL := "wss://unoundet.onrender.com"
+
 var my_nickname: String = "Player"
 var peers: Array = [] # Array of { id: int, name: String, is_host: bool }
-var server_url: String = "ws://localhost:3000"
+var server_url: String = DEFAULT_SERVER_URL
 
 # Shared session state across scenes (offline & online)
 var room_settings: RoomSettings = RoomSettings.new()
@@ -30,7 +32,13 @@ var last_game_results: Array = []
 var last_game_was_online: bool = false
 var pending_game_state: Dictionary = {}
 var initial_room_code_from_url: String = ""
+var last_disconnect_reason: String = ""
 
+var _ping_timer: float = 0.0
+var _silence_timer: float = 0.0
+
+const HEARTBEAT_INTERVAL_SEC := 15.0
+const HEARTBEAT_TIMEOUT_SEC := 35.0
 const CONFIG_PATH := "user://uno_relay.cfg"
 
 func _ready() -> void:
@@ -78,6 +86,8 @@ static func normalize_server_url(raw_url: String) -> String:
 		u = u.replace("ws://0.0.0.0", "ws://localhost")
 	elif u.begins_with("wss://0.0.0.0"):
 		u = u.replace("wss://0.0.0.0", "wss://localhost")
+	while u.ends_with("/"):
+		u = u.left(u.length() - 1)
 	return u
 
 func _detect_web_params() -> void:
@@ -113,7 +123,44 @@ func get_invite_link() -> String:
 		var base = str(JavaScriptBridge.eval("window.location.origin + window.location.pathname", true))
 		if base != "" and base != "null":
 			return "%s?room=%s" % [base, room_code]
-	return "?room=%s" % room_code
+	return room_code
+
+func copy_text_to_clipboard(text: String) -> bool:
+	if text == "":
+		return false
+	DisplayServer.clipboard_set(text)
+	if OS.has_feature("web"):
+		var escaped := JSON.stringify(text)
+		var js := """
+		(function(val) {
+			var copied = false;
+			try {
+				var ta = document.createElement('textarea');
+				ta.value = val;
+				ta.setAttribute('readonly', '');
+				ta.style.position = 'fixed';
+				ta.style.left = '-9999px';
+				ta.style.top = '0';
+				document.body.appendChild(ta);
+				ta.focus();
+				ta.select();
+				copied = document.execCommand('copy');
+				document.body.removeChild(ta);
+			} catch (e) {}
+			try {
+				if (navigator.clipboard && navigator.clipboard.writeText) {
+					navigator.clipboard.writeText(val).catch(function(){});
+				}
+			} catch (e) {}
+			if (!copied) {
+				window.prompt('Copy invite (Ctrl+C):', val);
+			}
+			return copied;
+		})(%s)
+		""" % escaped
+		var res = JavaScriptBridge.eval(js, true)
+		return bool(res)
+	return true
 
 func connect_to_relay(url: String = "") -> void:
 	if url.strip_edges() != "":
@@ -129,6 +176,9 @@ func connect_to_relay(url: String = "") -> void:
 	is_connecting = true
 	connected_url = ""
 	pending_url = target_url
+	last_disconnect_reason = ""
+	_ping_timer = 0.0
+	_silence_timer = 0.0
 	room_code = ""
 	player_id = 0
 	host_id = 0
@@ -181,6 +231,29 @@ func send_packet(dict: Dictionary) -> void:
 		socket.send_text(JSON.stringify(dict))
 	else:
 		print("Socket not open. Ready state: ", socket.get_ready_state())
+		if connected:
+			_handle_unexpected_disconnect("Connection lost while sending data.")
+
+func _handle_unexpected_disconnect(reason: String) -> void:
+	var was_connected := connected
+	var failed_url := pending_url if pending_url != "" else connected_url
+	socket.close()
+	connected = false
+	is_connecting = false
+	connected_url = ""
+	pending_url = ""
+	_ping_timer = 0.0
+	_silence_timer = 0.0
+	room_code = ""
+	player_id = 0
+	host_id = 0
+	peers.clear()
+	pending_game_state.clear()
+	if was_connected:
+		last_disconnect_reason = reason
+		disconnected_from_server.emit()
+	else:
+		error_received.emit("Unable to reach relay server at %s" % failed_url)
 
 func broadcast_action(action_type: String, data: Dictionary = {}) -> void:
 	send_packet({
@@ -190,7 +263,7 @@ func broadcast_action(action_type: String, data: Dictionary = {}) -> void:
 		"payload": data
 	})
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if not connected and not is_connecting:
 		return
 
@@ -202,29 +275,35 @@ func _process(_delta: float) -> void:
 			connected = true
 			is_connecting = false
 			connected_url = pending_url
+			_ping_timer = 0.0
+			_silence_timer = 0.0
 			connected_to_server.emit()
 			print("Connected to WebSocket relay at %s" % connected_url)
 
+		_ping_timer += delta
+		_silence_timer += delta
+
 		while socket.get_available_packet_count() > 0:
+			_silence_timer = 0.0
 			var pkt = socket.get_packet()
 			var txt = pkt.get_string_from_utf8()
 			var json = JSON.parse_string(txt)
 			if typeof(json) == TYPE_DICTIONARY:
 				handle_incoming_packet(json)
 
+		if _ping_timer >= HEARTBEAT_INTERVAL_SEC:
+			_ping_timer = 0.0
+			send_packet({ "type": "ping" })
+
+		if connected and _silence_timer >= HEARTBEAT_TIMEOUT_SEC:
+			print("Relay connection timed out after %.1fs of silence." % _silence_timer)
+			_handle_unexpected_disconnect("Connection timed out (no response from server).")
+
 	elif state == WebSocketPeer.STATE_CLOSED:
 		if connected or is_connecting:
-			var was_connected := connected
-			var failed_url := pending_url if pending_url != "" else connected_url
-			connected = false
-			is_connecting = false
-			connected_url = ""
-			pending_url = ""
-			print("Disconnected from relay server. Code: %d, Reason: %s" % [socket.get_close_code(), socket.get_close_reason()])
-			if was_connected:
-				disconnected_from_server.emit()
-			else:
-				error_received.emit("Unable to reach relay server at %s" % failed_url)
+			var close_code := socket.get_close_code()
+			print("Disconnected from relay server. Code: %d, Reason: %s" % [close_code, socket.get_close_reason()])
+			_handle_unexpected_disconnect("Disconnected from relay server (code %d)." % close_code)
 
 func _parse_peers(raw_peers: Array) -> Array:
 	var parsed: Array = []
@@ -240,6 +319,8 @@ func _parse_peers(raw_peers: Array) -> Array:
 func handle_incoming_packet(data: Dictionary) -> void:
 	var type = str(data.get("type", ""))
 	match type:
+		"pong":
+			return
 		"room_created":
 			room_code = str(data.get("roomCode", ""))
 			player_id = int(data.get("playerId", 0))

@@ -47,6 +47,12 @@ func _ready() -> void:
 	Network.message_received.connect(_on_network_message)
 	Network.peer_left.connect(_on_peer_left)
 	Network.disconnected_from_server.connect(_on_disconnected)
+	Network.error_received.connect(_on_network_error)
+
+	if not Network.connected:
+		status_label.text = "Not connected to relay server. Returning..."
+		call_deferred("_on_disconnected")
+		return
 
 	engine = GameEngine.new(Network.room_settings)
 	engine.state_changed.connect(_on_state_changed)
@@ -77,6 +83,8 @@ func _exit_tree() -> void:
 		Network.peer_left.disconnect(_on_peer_left)
 	if Network.disconnected_from_server.is_connected(_on_disconnected):
 		Network.disconnected_from_server.disconnect(_on_disconnected)
+	if Network.error_received.is_connected(_on_network_error):
+		Network.error_received.disconnect(_on_network_error)
 
 func _broadcast_full_state() -> void:
 	if Network.is_host() and engine != null:
@@ -127,7 +135,12 @@ func _send_my_action(payload: Dictionary) -> void:
 		Network.broadcast_action("player_action", payload)
 
 func _on_peer_left(pid: int) -> void:
-	status_label.text = "Player %d disconnected." % pid
+	var left_name := "Player %d" % pid
+	if engine != null:
+		var lp := engine.find_player(pid)
+		if not lp.is_empty():
+			left_name = str(lp.get("name", left_name))
+	status_label.text = "%s disconnected." % left_name
 	if Network.is_host() and engine != null and not engine.is_game_over:
 		var p := engine.find_player(pid)
 		if not p.is_empty() and p["finished_rank"] == 0:
@@ -137,8 +150,19 @@ func _on_peer_left(pid: int) -> void:
 			engine.notify_state_changed()
 			_broadcast_full_state()
 
+func _on_network_error(err_msg: String) -> void:
+	status_label.text = "Network error: %s" % err_msg
+
 func _on_disconnected() -> void:
-	get_tree().change_scene_to_file("res://menu_online/OnlineMenu.tscn")
+	if Network.last_disconnect_reason == "":
+		Network.last_disconnect_reason = "Connection lost during match."
+	status_label.text = "%s Returning to menu..." % Network.last_disconnect_reason
+	pass_button.disabled = true
+	uno_button.disabled = true
+	trade_button.disabled = true
+	await get_tree().create_timer(1.0).timeout
+	if is_inside_tree():
+		get_tree().change_scene_to_file("res://menu_online/OnlineMenu.tscn")
 
 func _on_state_changed() -> void:
 	_refresh_ui()
