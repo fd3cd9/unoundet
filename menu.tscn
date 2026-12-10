@@ -1,0 +1,46 @@
+[gd_scene format=3 uid="uid://b4n852km1vuwq"]
+
+[ext_resource type="Script" uid="uid://b1ur2ukwdniti" path="res://menu.gd" id="1_lti8b"]
+
+[node name="Menu" type="Node2D" unique_id=932877915]
+position = Vector2(0, -3)
+script = ExtResource("1_lti8b")
+
+[node name="Buttom_manager" type="Control" parent="." unique_id=844596227]
+layout_mode = 3
+anchors_preset = 0
+offset_left = 2.0
+offset_top = 5.0
+offset_right = 42.0
+offset_bottom = 42.0
+
+[node name="Play_online" type="Button" parent="Buttom_manager" unique_id=177026599]
+layout_mode = 1
+anchors_preset = -1
+anchor_right = 28.751001
+anchor_bottom = 17.361
+offset_left = 452.0
+offset_top = 104.0
+offset_right = -459.04004
+offset_bottom = -440.34302
+text = "Play online"
+
+[node name="Play_offline" type="Button" parent="Buttom_manager" unique_id=1808355399]
+layout_mode = 0
+offset_left = 456.0
+offset_top = 227.0
+offset_right = 696.0
+offset_bottom = 338.0
+text = "Play offline"
+
+[node name="Settings" type="Button" parent="Buttom_manager" unique_id=989994649]
+layout_mode = 0
+offset_left = 459.0
+offset_top = 363.0
+offset_right = 697.0
+offset_bottom = 473.0
+text = "Settings"
+
+[connection signal="pressed" from="Buttom_manager/Play_online" to="." method="_on_play_online_pressed"]
+[connection signal="pressed" from="Buttom_manager/Play_offline" to="." method="_on_play_offline_pressed"]
+[connection signal="pressed" from="Buttom_manager/Settings" to="." method="_on_settings_pressed"]

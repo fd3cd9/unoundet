@@ -1,0 +1,25 @@
+[gd_scene format=3 uid="uid://dmx4f508g6b6c"]
+
+[ext_resource type="Script" uid="uid://bkuq6bvmmyxkb" path="res://lobby_offline/game_end_offline.gd" id="1_nbjte"]
+
+[node name="Node2D" type="Node2D" unique_id=64213852]
+script = ExtResource("1_nbjte")
+
+[node name="Text" type="Label" parent="." unique_id=8022913]
+offset_left = 464.0
+offset_top = 120.0
+offset_right = 715.0
+offset_bottom = 234.0
+theme_override_font_sizes/font_size = 38
+text = "Game end"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Menu_button" type="Button" parent="." unique_id=1496982801]
+offset_left = 507.0
+offset_top = 244.0
+offset_right = 682.0
+offset_bottom = 323.0
+text = "Menu"
+
+[connection signal="pressed" from="Menu_button" to="." method="_on_menu_button_pressed"]
