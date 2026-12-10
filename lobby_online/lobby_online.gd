@@ -29,6 +29,10 @@ var _selected_trade_target_id: int = 0
 var _selected_trade_card_id: String = ""
 var _selected_incoming_card_id: String = ""
 var _game_over_triggered: bool = false
+var _is_reconnecting: bool = false
+var _reconnect_loop_active: bool = false
+var _reconnect_attempts: int = 0
+var _my_player_id: int = 0
 
 func _ready() -> void:
 	$ColorPicker/RedButton.pressed.connect(func(): _on_color_chosen(1))
@@ -44,22 +48,38 @@ func _ready() -> void:
 	trade_offer_panel.visible = false
 	incoming_trade_panel.visible = false
 
+	Network.connected_to_server.connect(_on_connected_to_server)
+	Network.room_rejoined.connect(_on_room_rejoined)
+	Network.host_promoted.connect(_on_host_promoted)
 	Network.message_received.connect(_on_network_message)
 	Network.peer_left.connect(_on_peer_left)
+	Network.peer_disconnected.connect(_on_peer_disconnected)
+	Network.peer_reconnected.connect(_on_peer_reconnected)
 	Network.disconnected_from_server.connect(_on_disconnected)
 	Network.error_received.connect(_on_network_error)
+	Network.error_code_received.connect(_on_network_error_code)
 
-	if not Network.connected:
-		status_label.text = "Not connected to relay server. Returning..."
-		call_deferred("_on_disconnected")
-		return
+	_my_player_id = Network.player_id
 
 	engine = GameEngine.new(Network.room_settings)
 	engine.state_changed.connect(_on_state_changed)
 	engine.game_over.connect(_on_game_over)
 
-	if Network.is_host():
-		var player_list := []
+	if not Network.connected:
+		if Network.active_room_code != "":
+			_start_auto_reconnect()
+		else:
+			status_label.text = "Not connected to relay server. Returning..."
+			call_deferred("_return_to_online_menu")
+		return
+
+	if not Network.pending_game_state.is_empty() and not bool(Network.pending_game_state.get("is_game_over", false)):
+		engine.apply_state_dict(Network.pending_game_state)
+		Network.pending_game_state.clear()
+		if Network.is_host():
+			_broadcast_full_state()
+	elif Network.is_host():
+		var player_list: Array = []
 		for p in Network.peers:
 			player_list.append({
 				"id": int(p["id"]),
@@ -69,49 +89,87 @@ func _ready() -> void:
 		engine.setup_game(player_list)
 		_broadcast_full_state()
 	else:
-		if not Network.pending_game_state.is_empty():
-			engine.apply_state_dict(Network.pending_game_state)
-			Network.pending_game_state.clear()
-		else:
-			status_label.text = "Syncing match state from host..."
-			Network.broadcast_action("request_sync", {})
+		status_label.text = "Syncing match state from host..."
+		Network.broadcast_action("request_sync", {})
 
 func _exit_tree() -> void:
+	_is_reconnecting = false
+	_reconnect_loop_active = false
+	if Network.connected_to_server.is_connected(_on_connected_to_server):
+		Network.connected_to_server.disconnect(_on_connected_to_server)
+	if Network.room_rejoined.is_connected(_on_room_rejoined):
+		Network.room_rejoined.disconnect(_on_room_rejoined)
+	if Network.host_promoted.is_connected(_on_host_promoted):
+		Network.host_promoted.disconnect(_on_host_promoted)
 	if Network.message_received.is_connected(_on_network_message):
 		Network.message_received.disconnect(_on_network_message)
 	if Network.peer_left.is_connected(_on_peer_left):
 		Network.peer_left.disconnect(_on_peer_left)
+	if Network.peer_disconnected.is_connected(_on_peer_disconnected):
+		Network.peer_disconnected.disconnect(_on_peer_disconnected)
+	if Network.peer_reconnected.is_connected(_on_peer_reconnected):
+		Network.peer_reconnected.disconnect(_on_peer_reconnected)
 	if Network.disconnected_from_server.is_connected(_on_disconnected):
 		Network.disconnected_from_server.disconnect(_on_disconnected)
 	if Network.error_received.is_connected(_on_network_error):
 		Network.error_received.disconnect(_on_network_error)
+	if Network.error_code_received.is_connected(_on_network_error_code):
+		Network.error_code_received.disconnect(_on_network_error_code)
+
+func _return_to_online_menu() -> void:
+	_is_reconnecting = false
+	_reconnect_loop_active = false
+	await get_tree().create_timer(1.0).timeout
+	if is_inside_tree():
+		get_tree().change_scene_to_file("res://menu_online/OnlineMenu.tscn")
+
+func _send_state_to_peer(target_pid: int) -> void:
+	if not Network.is_host() or engine == null:
+		return
+	if target_pid == Network.player_id or target_pid <= 0:
+		return
+	var masked: Dictionary = engine.get_masked_state_for_player(target_pid)
+	Network.broadcast_action_to(target_pid, "sync_state", masked)
 
 func _broadcast_full_state() -> void:
-	if Network.is_host() and engine != null:
-		Network.broadcast_action("sync_state", engine.get_state_dict())
+	if not Network.is_host() or engine == null:
+		return
+	Network.send_host_snapshot(engine.get_state_dict())
+	for p in Network.peers:
+		var pid: int = int(p.get("id", 0))
+		if pid != 0 and pid != Network.player_id and not bool(p.get("disconnected", false)):
+			_send_state_to_peer(pid)
+
+func _on_host_promoted(migrated_state: Dictionary) -> void:
+	if engine != null and not migrated_state.is_empty():
+		engine.apply_state_dict(migrated_state)
+		status_label.text = "You are now the room host!"
+		_broadcast_full_state()
+		_refresh_ui()
 
 func _on_network_message(data: Dictionary) -> void:
-	var action := str(data.get("action", ""))
-	var sender_id := int(data.get("sender_id", 0))
-	var payload = data.get("payload", {})
+	var action: String = str(data.get("action", ""))
+	var sender_id: int = int(data.get("sender_id", 0))
+	var payload: Variant = data.get("payload", {})
 
 	if Network.is_host():
 		if action == "request_sync":
-			_broadcast_full_state()
+			_send_state_to_peer(sender_id)
 			return
 		if action == "player_action" and typeof(payload) == TYPE_DICTIONARY:
 			_execute_action_on_host(sender_id, payload)
 			return
 	else:
-		if action == "sync_state" and typeof(payload) == TYPE_DICTIONARY:
-			engine.apply_state_dict(payload)
+		if action == "sync_state" and sender_id == Network.host_id and typeof(payload) == TYPE_DICTIONARY:
+			if engine != null:
+				engine.apply_state_dict(payload)
 			return
 
 func _execute_action_on_host(pid: int, payload: Dictionary) -> void:
 	if engine == null:
 		return
-	var cmd := str(payload.get("cmd", ""))
-	var res := {}
+	var cmd: String = str(payload.get("cmd", ""))
+	var res: Dictionary = {}
 	match cmd:
 		"play_card":
 			res = engine.play_card(pid, str(payload.get("card_id", "")), int(payload.get("chosen_color", 1)))
@@ -129,40 +187,115 @@ func _execute_action_on_host(pid: int, payload: Dictionary) -> void:
 		_broadcast_full_state()
 
 func _send_my_action(payload: Dictionary) -> void:
+	if _is_reconnecting or not Network.connected:
+		status_label.text = "Reconnecting... please wait."
+		return
 	if Network.is_host():
 		_execute_action_on_host(Network.player_id, payload)
 	else:
 		Network.broadcast_action("player_action", payload)
 
+func _on_peer_disconnected(pid: int, pname: String) -> void:
+	if Network.is_host() and engine != null and not engine.is_game_over:
+		if engine.cancel_pending_trade_for_player(pid):
+			_broadcast_full_state()
+	status_label.text = "%s lost connection (waiting up to 3m to reconnect)..." % pname
+	_refresh_ui()
+
+func _on_peer_reconnected(_pid: int, pname: String) -> void:
+	status_label.text = "%s reconnected!" % pname
+	if Network.is_host() and engine != null and not engine.is_game_over:
+		_broadcast_full_state()
+	_refresh_ui()
+
 func _on_peer_left(pid: int) -> void:
-	var left_name := "Player %d" % pid
+	var left_name: String = "Player %d" % pid
 	if engine != null:
-		var lp := engine.find_player(pid)
+		var lp: Dictionary = engine.find_player(pid)
 		if not lp.is_empty():
 			left_name = str(lp.get("name", left_name))
-	status_label.text = "%s disconnected." % left_name
+	status_label.text = "%s left the match." % left_name
 	if Network.is_host() and engine != null and not engine.is_game_over:
-		var p := engine.find_player(pid)
-		if not p.is_empty() and p["finished_rank"] == 0:
-			engine.handle_player_finish(p)
-			if engine.get_current_player().get("id", 0) == pid and not engine.is_game_over:
-				engine.advance_turn(1)
-			engine.notify_state_changed()
-			_broadcast_full_state()
+		engine.handle_player_abandon(pid)
+		_broadcast_full_state()
+	_refresh_ui()
 
 func _on_network_error(err_msg: String) -> void:
-	status_label.text = "Network error: %s" % err_msg
+	if _is_reconnecting:
+		status_label.text = "Reconnecting (%s)..." % err_msg
+	else:
+		status_label.text = "Network error: %s" % err_msg
+
+func _on_network_error_code(err_code: String, err_msg: String) -> void:
+	if err_code == "ROOM_NOT_FOUND" or err_code == "REJOIN_FAILED":
+		_is_reconnecting = false
+		_reconnect_loop_active = false
+		Network.clear_active_match()
+		status_label.text = "%s. Returning to menu..." % err_msg
+		_return_to_online_menu()
 
 func _on_disconnected() -> void:
-	if Network.last_disconnect_reason == "":
-		Network.last_disconnect_reason = "Connection lost during match."
-	status_label.text = "%s Returning to menu..." % Network.last_disconnect_reason
-	pass_button.disabled = true
-	uno_button.disabled = true
-	trade_button.disabled = true
-	await get_tree().create_timer(1.0).timeout
-	if is_inside_tree():
-		get_tree().change_scene_to_file("res://menu_online/OnlineMenu.tscn")
+	if _game_over_triggered or (engine != null and engine.is_game_over):
+		return
+	if Network.active_room_code == "":
+		if Network.last_disconnect_reason == "":
+			Network.last_disconnect_reason = "Connection lost during match."
+		status_label.text = "%s Returning to menu..." % Network.last_disconnect_reason
+		pass_button.disabled = true
+		uno_button.disabled = true
+		trade_button.disabled = true
+		_return_to_online_menu()
+		return
+	_start_auto_reconnect()
+
+func _start_auto_reconnect() -> void:
+	_is_reconnecting = true
+	_refresh_ui()
+	if _reconnect_loop_active:
+		return
+	_reconnect_loop_active = true
+	_reconnect_attempts = 0
+	_run_reconnect_loop()
+
+func _run_reconnect_loop() -> void:
+	while is_inside_tree() and _is_reconnecting and not _game_over_triggered and Network.active_room_code != "":
+		_reconnect_attempts += 1
+		status_label.text = "Connection lost. Reconnecting to %s (attempt %d)..." % [Network.active_room_code, _reconnect_attempts]
+		if not Network.connected and not Network.is_connecting:
+			Network.connect_to_relay(Network.server_url)
+		await get_tree().create_timer(3.0).timeout
+	_reconnect_loop_active = false
+
+func _on_connected_to_server() -> void:
+	if _is_reconnecting and Network.active_room_code != "":
+		status_label.text = "Connected. Rejoining room %s..." % Network.active_room_code
+		Network.rejoin_room(Network.active_room_code, Network.my_nickname)
+
+func _on_room_rejoined(code: String, started: bool) -> void:
+	_is_reconnecting = false
+	_reconnect_loop_active = false
+	_reconnect_attempts = 0
+	if Network.player_id != 0:
+		_my_player_id = Network.player_id
+	if not started:
+		Network.clear_active_match()
+		status_label.text = "Match in room %s already ended. Returning to room..." % code
+		_return_to_online_menu()
+		return
+	if Network.is_host():
+		if engine != null and not engine.players.is_empty():
+			_broadcast_full_state()
+		elif not Network.pending_game_state.is_empty() and not bool(Network.pending_game_state.get("is_game_over", false)):
+			engine.apply_state_dict(Network.pending_game_state)
+			Network.pending_game_state.clear()
+			_broadcast_full_state()
+	else:
+		if not Network.pending_game_state.is_empty() and not bool(Network.pending_game_state.get("is_game_over", false)):
+			engine.apply_state_dict(Network.pending_game_state)
+			Network.pending_game_state.clear()
+		Network.broadcast_action("request_sync", {})
+	status_label.text = "Reconnected to room %s!" % code
+	_refresh_ui()
 
 func _on_state_changed() -> void:
 	_refresh_ui()
@@ -171,8 +304,11 @@ func _on_game_over(results: Array) -> void:
 	if _game_over_triggered:
 		return
 	_game_over_triggered = true
+	_is_reconnecting = false
+	_reconnect_loop_active = false
 	Network.last_game_results = results
 	Network.last_game_was_online = true
+	Network.clear_active_match()
 	if Network.is_host():
 		Network.broadcast_action("return_to_lobby", {})
 	await get_tree().create_timer(1.0).timeout
@@ -190,7 +326,7 @@ func _create_card_visual(card: Card, min_size: Vector2, font_sz: int) -> Control
 		_: card_node.color = Color(0.18, 0.18, 0.22)
 
 	var label := Label.new()
-	var txt := ""
+	var txt: String = ""
 	match card.weight:
 		0, 1, 2, 3, 4, 5, 6, 7, 8, 9:
 			txt = str(card.weight)
@@ -220,31 +356,35 @@ func _refresh_ui() -> void:
 	if engine == null or engine.players.is_empty():
 		return
 
-	var my_id := Network.player_id
-	var cur := engine.get_current_player()
-	var my_turn: bool = (not cur.is_empty() and cur["id"] == my_id and not engine.is_game_over)
-	var me := engine.find_player(my_id)
+	if Network.player_id != 0:
+		_my_player_id = Network.player_id
+	var my_id: int = _my_player_id
+	var cur: Dictionary = engine.get_current_player()
+	var my_turn: bool = (not cur.is_empty() and int(cur["id"]) == my_id and not engine.is_game_over and not _is_reconnecting and Network.connected)
+	var me: Dictionary = engine.find_player(my_id)
 
-	var dir_txt := "CW" if engine.direction == 1 else "CCW"
-	var pen_txt := ""
+	var dir_txt: String = "CW" if engine.direction == 1 else "CCW"
+	var pen_txt: String = ""
 	if engine.pending_penalty_type == 13:
 		pen_txt = "\nPenalty: +%d (%d/%d)" % [engine.stacked_penalty_count, engine.plus_two_taken_this_penalty, engine.stacked_penalty_count]
 	elif engine.pending_penalty_type == 14:
 		pen_txt = "\nPenalty: +%d" % engine.stacked_penalty_count
 	turn_label.text = "%s\n(%s)%s" % [cur.get("name", "-"), dir_txt, pen_txt]
-	status_label.text = engine.last_event_text
+	if not _is_reconnecting:
+		status_label.text = engine.last_event_text
 
 	_clear_children(opponents_box)
 	for p in engine.players:
-		if p["id"] == my_id:
+		if int(p["id"]) == my_id:
 			continue
 		var panel := PanelContainer.new()
 		panel.custom_minimum_size = Vector2(180, 72)
 		var lbl := Label.new()
-		var rank_str := " (#%d)" % p["finished_rank"] if p["finished_rank"] > 0 else ""
-		var active_str := " [TURN]" if (not cur.is_empty() and cur["id"] == p["id"]) else ""
-		var uno_str := " UNO!" if (p["hand"].size() == 1 and p["finished_rank"] == 0) else ""
-		lbl.text = "%s%s%s\nCards: %d%s" % [p["name"], active_str, rank_str, p["hand"].size(), uno_str]
+		var rank_str: String = " (#%d)" % int(p["finished_rank"]) if int(p["finished_rank"]) > 0 else ""
+		var active_str: String = " [TURN]" if (not cur.is_empty() and int(cur["id"]) == int(p["id"])) else ""
+		var offline_str: String = " [Offline]" if Network.is_peer_disconnected(int(p["id"])) else ""
+		var uno_str: String = " UNO!" if (p["hand"].size() == 1 and int(p["finished_rank"]) == 0) else ""
+		lbl.text = "%s%s%s%s\nCards: %d%s" % [p["name"], active_str, offline_str, rank_str, p["hand"].size(), uno_str]
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		panel.add_child(lbl)
@@ -294,24 +434,31 @@ func _refresh_ui() -> void:
 			card_vis.set_anchors_preset(Control.PRESET_FULL_RECT)
 			card_vis.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			btn.add_child(card_vis)
-			var can_play: bool = bool(engine.can_play_card(my_id, c).get("can", false))
+			var can_play: bool = (not _is_reconnecting and Network.connected and bool(engine.can_play_card(my_id, c).get("can", false)))
 			btn.disabled = not can_play
 			btn.modulate = Color(1, 1, 1, 1) if can_play else Color(0.65, 0.65, 0.65, 0.9)
 			btn.pressed.connect(_on_hand_card_clicked.bind(c.id))
 			hand_container.add_child(btn)
 
 	pass_button.visible = my_turn and engine.taken_from_table_this_turn != null and engine.pending_penalty_type == 0
-	var show_uno: bool = (not me.is_empty() and me["finished_rank"] == 0 and me["hand"].size() == 2 and my_turn and not engine.uno_called.get(my_id, false))
+	var show_uno: bool = (not me.is_empty() and int(me["finished_rank"]) == 0 and me["hand"].size() == 2 and my_turn and not engine.uno_called.get(my_id, false))
 	uno_button.visible = show_uno
-	trade_button.visible = my_turn and engine.settings.enable_blind_trade and engine.taken_from_table_this_turn == null and engine.pending_penalty_type == 0 and engine.pending_trade.is_empty()
+	trade_button.visible = my_turn and engine.taken_from_table_this_turn == null and engine.pending_penalty_type == 0 and engine.pending_trade.is_empty() and engine.can_offer_any_trade(my_id)
 
-	if not engine.pending_trade.is_empty() and int(engine.pending_trade.get("to_id", 0)) == my_id:
+	if not my_turn:
+		color_picker.visible = false
+		_pending_wild_card_id = ""
+		trade_offer_panel.visible = false
+
+	if not _is_reconnecting and Network.connected and not engine.pending_trade.is_empty() and int(engine.pending_trade.get("to_id", 0)) == my_id:
 		_show_incoming_trade_modal()
 	else:
 		incoming_trade_panel.visible = false
 
 func _on_hand_card_clicked(card_id: String) -> void:
-	var card := engine.get_card_by_id(Network.player_id, card_id)
+	if _is_reconnecting or not Network.connected:
+		return
+	var card := engine.get_card_by_id(_my_player_id, card_id)
 	if card == null:
 		return
 	if card.weight == 12 or card.weight == 14:
@@ -399,8 +546,10 @@ func _on_incoming_trade_card_clicked(card_id: String) -> void:
 	_refresh_incoming_trade_selection()
 
 func _on_trade_pressed() -> void:
-	var my_id := Network.player_id
-	var me := engine.find_player(my_id)
+	if _is_reconnecting or not Network.connected:
+		return
+	var my_id: int = _my_player_id
+	var me: Dictionary = engine.find_player(my_id)
 	if me.is_empty():
 		return
 	_selected_trade_target_id = 0
@@ -410,9 +559,9 @@ func _on_trade_pressed() -> void:
 
 	var rejected: Array = engine.rejected_trades_this_turn.get(my_id, [])
 	for p in engine.players:
-		if p["id"] == my_id or p["finished_rank"] > 0 or p["id"] in rejected:
+		if int(p["id"]) == my_id or int(p["finished_rank"]) > 0 or int(p["id"]) in rejected:
 			continue
-		var has_unlocked := false
+		var has_unlocked: bool = false
 		for c in p["hand"]:
 			if not c.is_trade_locked:
 				has_unlocked = true
@@ -424,7 +573,7 @@ func _on_trade_pressed() -> void:
 		tbtn.custom_minimum_size = Vector2(120, 38)
 		tbtn.focus_mode = Control.FOCUS_NONE
 		tbtn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		var pid := int(p["id"])
+		var pid: int = int(p["id"])
 		tbtn.set_meta("target_id", pid)
 		if _selected_trade_target_id == 0:
 			_selected_trade_target_id = pid
@@ -461,12 +610,15 @@ func _on_cancel_trade_offer_pressed() -> void:
 	trade_offer_panel.visible = false
 
 func _show_incoming_trade_modal() -> void:
-	var my_id := Network.player_id
-	var from_id := int(engine.pending_trade.get("from_id", 0))
-	var sender := engine.find_player(from_id)
-	var me := engine.find_player(my_id)
+	var my_id: int = _my_player_id
+	var from_id: int = int(engine.pending_trade.get("from_id", 0))
+	var sender: Dictionary = engine.find_player(from_id)
+	var me: Dictionary = engine.find_player(my_id)
+	if me.is_empty():
+		incoming_trade_panel.visible = false
+		return
 	incoming_trade_title.text = "%s offers a Blind Trade! Pick a card to swap:" % sender.get("name", "Opponent")
-	var prev_selected := _selected_incoming_card_id if incoming_trade_panel.visible else ""
+	var prev_selected: String = _selected_incoming_card_id if incoming_trade_panel.visible else ""
 	_clear_children(incoming_trade_cards)
 	_selected_incoming_card_id = ""
 	for c in me["hand"]:
@@ -488,5 +640,7 @@ func _on_decline_trade_pressed() -> void:
 	_send_my_action({ "cmd": "respond_trade", "accept": false })
 
 func _on_back_pressed() -> void:
+	_is_reconnecting = false
+	_reconnect_loop_active = false
 	Network.leave_room()
 	get_tree().change_scene_to_file("res://menu_online/OnlineMenu.tscn")

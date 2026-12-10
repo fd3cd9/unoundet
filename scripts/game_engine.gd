@@ -208,14 +208,14 @@ func can_play_card(player_id: int, card: Card) -> Dictionary:
 		return {"can": false, "reason": "Trade pending"}
 
 	if pending_penalty_type == 13:
-		if settings.enable_stacking and card.weight == 13:
+		if plus_two_taken_this_penalty == 0 and card.weight == 13:
 			return {"can": true, "reason": ""}
-		return {"can": false, "reason": "Must stack +2 or take penalty"}
+		return {"can": false, "reason": "Must play +2 or take penalty"}
 
 	if pending_penalty_type == 14:
-		if settings.enable_stacking and card.weight == 14:
+		if plus_two_taken_this_penalty == 0 and card.weight == 14:
 			return {"can": true, "reason": ""}
-		return {"can": false, "reason": "Must stack +4 or take penalty"}
+		return {"can": false, "reason": "Must play +4 or take penalty"}
 
 	if taken_from_table_this_turn != null:
 		if card.id != taken_from_table_this_turn.id:
@@ -487,6 +487,42 @@ func request_trade(from_id: int, to_id: int, card_id: String) -> Dictionary:
 	notify_state_changed()
 	return {"success": true}
 
+func can_offer_any_trade(player_id: int) -> bool:
+	if not settings.enable_blind_trade or is_game_over:
+		return false
+	var me: Dictionary = find_player(player_id)
+	if me.is_empty() or int(me.get("finished_rank", 0)) > 0:
+		return false
+	var me_has_unlocked: bool = false
+	for c in me["hand"]:
+		if not c.is_trade_locked:
+			me_has_unlocked = true
+			break
+	if not me_has_unlocked:
+		return false
+	var rejected: Array = rejected_trades_this_turn.get(player_id, [])
+	for p in players:
+		var pid: int = int(p["id"])
+		if pid == player_id or int(p["finished_rank"]) > 0 or pid in rejected:
+			continue
+		for c in p["hand"]:
+			if not c.is_trade_locked:
+				return true
+	return false
+
+func cancel_pending_trade_for_player(player_id: int) -> bool:
+	if pending_trade.is_empty():
+		return false
+	var from_id: int = int(pending_trade.get("from_id", 0))
+	var to_id: int = int(pending_trade.get("to_id", 0))
+	if from_id != player_id and to_id != player_id:
+		return false
+	pending_trade.clear()
+	_log_event("Trade cancelled (player unavailable)")
+	trade_resolved.emit(from_id, to_id, false)
+	notify_state_changed()
+	return true
+
 func respond_trade(to_id: int, accept: bool, card_id: String = "") -> Dictionary:
 	if pending_trade.is_empty():
 		return {"success": false, "reason": "No pending trade"}
@@ -550,22 +586,51 @@ func call_uno(player_id: int) -> Dictionary:
 	return {"success": true}
 
 func handle_player_finish(player_dict: Dictionary) -> void:
-	var rank = finished_players.size() + 1
+	if int(player_dict.get("finished_rank", 0)) > 0:
+		return
+	var pid: int = int(player_dict.get("id", 0))
+	if not pending_trade.is_empty():
+		var tf: int = int(pending_trade.get("from_id", 0))
+		var tt: int = int(pending_trade.get("to_id", 0))
+		if tf == pid or tt == pid:
+			pending_trade.clear()
+			trade_resolved.emit(tf, tt, false)
+
+	var rank: int = finished_players.size() + 1
 	player_dict["finished_rank"] = rank
-	finished_players.append(player_dict["id"])
+	finished_players.append(pid)
 	_log_event("%s finished #%d!" % [player_dict["name"], rank])
 
 	for mod in modifiers:
-		mod.on_player_finish(self, player_dict["id"], rank)
+		mod.on_player_finish(self, pid, rank)
 
-	var active = get_active_players()
+	var active: Array = get_active_players()
 	if active.size() <= 1:
 		if active.size() == 1:
-			var last_player = active[0]
+			var last_player: Dictionary = active[0]
 			last_player["finished_rank"] = finished_players.size() + 1
 			finished_players.append(last_player["id"])
 		is_game_over = true
 		emit_game_over()
+
+func handle_player_abandon(player_id: int) -> void:
+	cancel_pending_trade_for_player(player_id)
+	if is_game_over:
+		return
+	var p: Dictionary = find_player(player_id)
+	if p.is_empty() or int(p.get("finished_rank", 0)) > 0:
+		return
+	var cur: Dictionary = get_current_player()
+	var was_current: bool = (not cur.is_empty() and int(cur.get("id", 0)) == player_id)
+	handle_player_finish(p)
+	if not is_game_over and was_current:
+		pending_penalty_type = 0
+		stacked_penalty_count = 0
+		plus_two_taken_this_penalty = 0
+		taken_from_table_this_turn = null
+		refill_table_cards()
+		advance_turn(1)
+	notify_state_changed()
 
 func get_results() -> Array:
 	var results = []
@@ -613,6 +678,9 @@ func advance_turn(steps: int = 1) -> void:
 		for mod in modifiers:
 			mod.on_turn_start(self, next_p["id"])
 
+	if plus_two_taken_this_penalty == 0:
+		refill_table_cards()
+
 func refill_table_cards() -> void:
 	if not settings.enable_open_market:
 		return
@@ -629,9 +697,9 @@ func get_card_by_id(player_id: int, card_id: String) -> Card:
 	return null
 
 func get_state_dict() -> Dictionary:
-	var players_data = []
+	var players_data: Array = []
 	for p in players:
-		var hand_data = []
+		var hand_data: Array = []
 		for c in p["hand"]:
 			hand_data.append(c.to_dict())
 		players_data.append({
@@ -642,22 +710,111 @@ func get_state_dict() -> Dictionary:
 			"hand": hand_data
 		})
 
-	var table_data = []
+	var table_data: Array = []
 	for c in table_cards:
 		table_data.append(c.to_dict())
 
-	var history_data = []
-	var start_idx = max(0, played_cards.size() - 10)
+	var full_played_data: Array = []
+	for c in played_cards:
+		full_played_data.append(c.to_dict())
+
+	var history_data: Array = []
+	var start_idx: int = maxi(0, played_cards.size() - 10)
 	for i in range(start_idx, played_cards.size()):
 		history_data.append(played_cards[i].to_dict())
 
-	var rejected_out = {}
+	var rejected_out: Dictionary = {}
 	for k in rejected_trades_this_turn:
 		rejected_out[str(k)] = rejected_trades_this_turn[k]
 
-	var uno_out = {}
+	var uno_out: Dictionary = {}
 	for k in uno_called:
 		uno_out[str(k)] = uno_called[k]
+
+	var deck_data: Array = []
+	for c in deck:
+		deck_data.append(c.to_dict())
+
+	return {
+		"settings": settings.to_dict(),
+		"players": players_data,
+		"deck": deck_data,
+		"played_cards": full_played_data,
+		"current_card": current_card.to_dict() if current_card != null else null,
+		"table_cards": table_data,
+		"recent_played_cards": history_data,
+		"turn_index": turn_index,
+		"direction": direction,
+		"pending_penalty_type": pending_penalty_type,
+		"stacked_penalty_count": stacked_penalty_count,
+		"plus_two_taken_this_penalty": plus_two_taken_this_penalty,
+		"taken_from_table_this_turn": taken_from_table_this_turn.to_dict() if taken_from_table_this_turn != null else null,
+		"pending_trade": pending_trade,
+		"rejected_trades_this_turn": rejected_out,
+		"finished_players": finished_players,
+		"is_game_over": is_game_over,
+		"uno_called": uno_out,
+		"last_event_text": last_event_text
+	}
+
+func get_masked_state_for_player(target_player_id: int) -> Dictionary:
+	var players_data: Array = []
+	for p in players:
+		var pid: int = int(p["id"])
+		var hand_data: Array = []
+		if pid == target_player_id:
+			for c in p["hand"]:
+				hand_data.append(c.to_dict())
+		else:
+			for c in p["hand"]:
+				hand_data.append({
+					"id": "hidden",
+					"clr": 0,
+					"weight": 0,
+					"is_trade_locked": c.is_trade_locked
+				})
+		players_data.append({
+			"id": pid,
+			"name": p["name"],
+			"is_bot": p["is_bot"],
+			"finished_rank": p["finished_rank"],
+			"hand": hand_data
+		})
+
+	var table_data: Array = []
+	for c in table_cards:
+		table_data.append(c.to_dict())
+
+	var history_data: Array = []
+	var start_idx: int = maxi(0, played_cards.size() - 10)
+	for i in range(start_idx, played_cards.size()):
+		history_data.append(played_cards[i].to_dict())
+
+	var rejected_out: Dictionary = {}
+	for k in rejected_trades_this_turn:
+		rejected_out[str(k)] = rejected_trades_this_turn[k]
+
+	var uno_out: Dictionary = {}
+	for k in uno_called:
+		uno_out[str(k)] = uno_called[k]
+
+	var cur: Dictionary = get_current_player()
+	var is_target_turn: bool = (not cur.is_empty() and int(cur.get("id", 0)) == target_player_id)
+	var masked_taken: Variant = null
+	if taken_from_table_this_turn != null:
+		if is_target_turn:
+			masked_taken = taken_from_table_this_turn.to_dict()
+		else:
+			masked_taken = { "id": "hidden", "clr": 0, "weight": 0, "is_trade_locked": false }
+
+	var masked_trade: Dictionary = {}
+	if not pending_trade.is_empty():
+		masked_trade = {
+			"from_id": int(pending_trade.get("from_id", 0)),
+			"to_id": int(pending_trade.get("to_id", 0)),
+			"card_from_id": str(pending_trade.get("card_from_id", "")) if int(pending_trade.get("from_id", 0)) == target_player_id else "hidden",
+			"status": str(pending_trade.get("status", "PENDING"))
+		}
 
 	return {
 		"settings": settings.to_dict(),
@@ -670,8 +827,8 @@ func get_state_dict() -> Dictionary:
 		"pending_penalty_type": pending_penalty_type,
 		"stacked_penalty_count": stacked_penalty_count,
 		"plus_two_taken_this_penalty": plus_two_taken_this_penalty,
-		"taken_from_table_this_turn": taken_from_table_this_turn.to_dict() if taken_from_table_this_turn != null else null,
-		"pending_trade": pending_trade,
+		"taken_from_table_this_turn": masked_taken,
+		"pending_trade": masked_trade,
 		"rejected_trades_this_turn": rejected_out,
 		"finished_players": finished_players,
 		"is_game_over": is_game_over,
@@ -738,8 +895,14 @@ func apply_state_dict(dict: Dictionary) -> void:
 		table_cards.append(Card.from_dict(c_dict))
 
 	played_cards.clear()
-	for c_dict in dict.get("recent_played_cards", []):
+	var raw_played: Array = dict.get("played_cards", dict.get("recent_played_cards", []))
+	for c_dict in raw_played:
 		played_cards.append(Card.from_dict(c_dict))
+
+	if dict.has("deck"):
+		deck.clear()
+		for c_dict in dict.get("deck", []):
+			deck.append(Card.from_dict(c_dict))
 
 	players.clear()
 	for p_dict in dict.get("players", []):

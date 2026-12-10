@@ -5,11 +5,16 @@ signal connected_to_server()
 signal disconnected_from_server()
 signal room_created(room_code: String)
 signal room_joined(room_code: String)
+signal room_rejoined(room_code: String, started: bool)
 signal peers_updated(peers: Array, host_id: int)
 signal peer_joined(player_id: int)
 signal peer_left(player_id: int)
+signal peer_disconnected(player_id: int, player_name: String)
+signal peer_reconnected(player_id: int, player_name: String)
+signal host_promoted(migrated_state: Dictionary)
 signal message_received(data: Dictionary)
 signal error_received(err_msg: String)
+signal error_code_received(err_code: String, err_msg: String)
 
 var socket: WebSocketPeer = WebSocketPeer.new()
 var connected: bool = false
@@ -22,8 +27,13 @@ var host_id: int = 0
 const DEFAULT_SERVER_URL := "wss://unoundet.onrender.com"
 
 var my_nickname: String = "Player"
-var peers: Array = [] # Array of { id: int, name: String, is_host: bool }
+var peers: Array = [] # Array of { id: int, name: String, is_host: bool, disconnected: bool }
 var server_url: String = DEFAULT_SERVER_URL
+
+# Reconnect / session state
+var session_token: String = ""
+var active_room_code: String = ""
+var active_match_started: bool = false
 
 # Shared session state across scenes (offline & online)
 var room_settings: RoomSettings = RoomSettings.new()
@@ -38,27 +48,80 @@ var _ping_timer: float = 0.0
 var _silence_timer: float = 0.0
 
 const HEARTBEAT_INTERVAL_SEC := 15.0
-const HEARTBEAT_TIMEOUT_SEC := 35.0
+const HEARTBEAT_TIMEOUT_SEC := 45.0
 const CONFIG_PATH := "user://uno_relay.cfg"
 
 func _ready() -> void:
 	set_process(true)
+	randomize()
 	_load_saved_config()
+	_load_active_session()
 	_detect_web_params()
+
+func _generate_session_token() -> String:
+	return "%08x%08x%08x" % [randi(), randi(), Time.get_ticks_usec() & 0xFFFFFFFF]
 
 func _load_saved_config() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(CONFIG_PATH) == OK:
-		var saved_url := str(cfg.get_value("network", "server_url", "")).strip_edges()
+		var saved_url: String = str(cfg.get_value("network", "server_url", "")).strip_edges()
 		if saved_url != "":
 			server_url = saved_url
-		var saved_nick := str(cfg.get_value("player", "nickname", "")).strip_edges()
+		var saved_nick: String = str(cfg.get_value("player", "nickname", "")).strip_edges()
 		if saved_nick != "":
 			my_nickname = saved_nick
 		offline_bot_count = clampi(int(cfg.get_value("offline", "bot_count", 1)), 1, 3)
-		var saved_rs = cfg.get_value("offline", "room_settings", {})
-		if typeof(saved_rs) == TYPE_DICTIONARY and not saved_rs.is_empty():
-			room_settings = RoomSettings.from_dict(saved_rs)
+		var saved_rs: Variant = cfg.get_value("offline", "room_settings", {})
+		if typeof(saved_rs) == TYPE_DICTIONARY:
+			var rs_dict: Dictionary = saved_rs
+			if not rs_dict.is_empty():
+				room_settings = RoomSettings.from_dict(rs_dict)
+		session_token = str(cfg.get_value("session", "token", "")).strip_edges()
+		active_room_code = str(cfg.get_value("session", "active_room", "")).strip_edges().to_upper()
+		active_match_started = bool(cfg.get_value("session", "active_started", false))
+
+func _load_active_session() -> void:
+	if OS.has_feature("web"):
+		var web_tok_var: Variant = JavaScriptBridge.eval("window.sessionStorage.getItem('uno_session_token') || ''", true)
+		var web_tok: String = str(web_tok_var).strip_edges() if typeof(web_tok_var) == TYPE_STRING else ""
+		if web_tok == "":
+			web_tok = _generate_session_token()
+			JavaScriptBridge.eval("window.sessionStorage.setItem('uno_session_token', %s)" % JSON.stringify(web_tok), true)
+		session_token = web_tok
+
+		var web_room_var: Variant = JavaScriptBridge.eval("window.sessionStorage.getItem('uno_active_room') || ''", true)
+		var web_room: String = str(web_room_var).strip_edges().to_upper() if typeof(web_room_var) == TYPE_STRING else ""
+		var web_started_var: Variant = JavaScriptBridge.eval("window.sessionStorage.getItem('uno_active_started') || ''", true)
+		var web_started: String = str(web_started_var).strip_edges() if typeof(web_started_var) == TYPE_STRING else ""
+		active_room_code = web_room
+		active_match_started = (web_started == "1")
+	else:
+		if session_token == "":
+			session_token = _generate_session_token()
+			save_config()
+
+func _save_active_session_to_storage() -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval(
+			"window.sessionStorage.setItem('uno_active_room', %s); window.sessionStorage.setItem('uno_active_started', %s);" % [
+				JSON.stringify(active_room_code),
+				JSON.stringify("1" if active_match_started else "0")
+			],
+			true
+		)
+	else:
+		save_config()
+
+func set_active_match(code: String, started: bool) -> void:
+	active_room_code = code.strip_edges().to_upper()
+	active_match_started = started and (active_room_code != "")
+	_save_active_session_to_storage()
+
+func clear_active_match() -> void:
+	active_room_code = ""
+	active_match_started = false
+	pending_game_state.clear()
+	_save_active_session_to_storage()
 
 func save_config() -> void:
 	var cfg := ConfigFile.new()
@@ -66,10 +129,13 @@ func save_config() -> void:
 	cfg.set_value("player", "nickname", my_nickname)
 	cfg.set_value("offline", "bot_count", offline_bot_count)
 	cfg.set_value("offline", "room_settings", room_settings.to_dict())
+	cfg.set_value("session", "token", session_token)
+	cfg.set_value("session", "active_room", active_room_code)
+	cfg.set_value("session", "active_started", active_match_started)
 	cfg.save(CONFIG_PATH)
 
 static func normalize_server_url(raw_url: String) -> String:
-	var u := raw_url.strip_edges().replace(" ", "").replace("\r", "").replace("\n", "").replace("\t", "")
+	var u: String = raw_url.strip_edges().replace(" ", "").replace("\r", "").replace("\n", "").replace("\t", "")
 	if u == "":
 		return ""
 	if u.begins_with("http://"):
@@ -77,7 +143,7 @@ static func normalize_server_url(raw_url: String) -> String:
 	elif u.begins_with("https://"):
 		u = "wss://" + u.substr(8)
 	elif not u.begins_with("ws://") and not u.begins_with("wss://"):
-		var has_non_tls_port := u.contains(":") and not u.ends_with(":443") and not u.contains(":443/")
+		var has_non_tls_port: bool = u.contains(":") and not u.ends_with(":443") and not u.contains(":443/")
 		if u.begins_with("localhost") or u.begins_with("127.") or u.begins_with("0.0.0.0") or u.begins_with("192.168.") or u.begins_with("10.") or u.begins_with("172.") or has_non_tls_port:
 			u = "ws://" + u
 		else:
@@ -93,34 +159,41 @@ static func normalize_server_url(raw_url: String) -> String:
 func _detect_web_params() -> void:
 	if not OS.has_feature("web"):
 		return
-	var search = JavaScriptBridge.eval("window.location.search", true)
-	if typeof(search) == TYPE_STRING and search != "":
-		var query: String = search.trim_prefix("?")
-		for pair in query.split("&"):
-			var kv = pair.split("=", true, 1)
-			if kv.size() == 2:
-				var k = kv[0].uri_decode()
-				var v = kv[1].uri_decode()
-				if k == "room":
-					initial_room_code_from_url = v.strip_edges().to_upper()
-				elif k == "ws" and v.strip_edges() != "":
-					server_url = normalize_server_url(v)
-	# If still default localhost while running on HTTPS, switch protocol to wss:// matching host if not itch.io
-	var proto = str(JavaScriptBridge.eval("window.location.protocol", true))
-	var host = str(JavaScriptBridge.eval("window.location.host", true))
+	var search_var: Variant = JavaScriptBridge.eval("window.location.search", true)
+	if typeof(search_var) == TYPE_STRING:
+		var search: String = str(search_var)
+		if search != "":
+			var query: String = search.trim_prefix("?")
+			for pair in query.split("&"):
+				var kv: PackedStringArray = pair.split("=", true, 1)
+				if kv.size() == 2:
+					var k: String = kv[0].uri_decode()
+					var v: String = kv[1].uri_decode()
+					if k == "room":
+						initial_room_code_from_url = v.strip_edges().to_upper()
+					elif k == "ws" and v.strip_edges() != "":
+						server_url = normalize_server_url(v)
+	var proto: String = str(JavaScriptBridge.eval("window.location.protocol", true))
+	var host: String = str(JavaScriptBridge.eval("window.location.host", true))
 	if server_url == "ws://localhost:3000" and host != "" and not host.begins_with("localhost") and not host.begins_with("127.0.0.1"):
 		if not host.contains("itch") and not host.contains("hwcdn"):
-			var ws_proto := "wss://" if proto == "https:" else "ws://"
+			var ws_proto: String = "wss://" if proto == "https:" else "ws://"
 			server_url = ws_proto + host
 
 func is_host() -> bool:
 	return player_id != 0 and player_id == host_id
 
+func is_peer_disconnected(pid: int) -> bool:
+	for p in peers:
+		if typeof(p) == TYPE_DICTIONARY and int(p.get("id", 0)) == pid:
+			return bool(p.get("disconnected", false))
+	return false
+
 func get_invite_link() -> String:
 	if room_code == "":
 		return ""
 	if OS.has_feature("web"):
-		var base = str(JavaScriptBridge.eval("window.location.origin + window.location.pathname", true))
+		var base: String = str(JavaScriptBridge.eval("window.location.origin + window.location.pathname", true))
 		if base != "" and base != "null":
 			return "%s?room=%s" % [base, room_code]
 	return room_code
@@ -130,8 +203,8 @@ func copy_text_to_clipboard(text: String) -> bool:
 		return false
 	DisplayServer.clipboard_set(text)
 	if OS.has_feature("web"):
-		var escaped := JSON.stringify(text)
-		var js := """
+		var escaped: String = JSON.stringify(text)
+		var js: String = """
 		(function(val) {
 			var copied = false;
 			try {
@@ -158,7 +231,7 @@ func copy_text_to_clipboard(text: String) -> bool:
 			return copied;
 		})(%s)
 		""" % escaped
-		var res = JavaScriptBridge.eval(js, true)
+		var res: Variant = JavaScriptBridge.eval(js, true)
 		return bool(res)
 	return true
 
@@ -166,7 +239,7 @@ func connect_to_relay(url: String = "") -> void:
 	if url.strip_edges() != "":
 		server_url = url.strip_edges()
 	save_config()
-	var target_url := normalize_server_url(server_url)
+	var target_url: String = normalize_server_url(server_url)
 	if target_url == "":
 		error_received.emit("Relay server URL is empty.")
 		return
@@ -184,7 +257,7 @@ func connect_to_relay(url: String = "") -> void:
 	host_id = 0
 	peers.clear()
 	pending_game_state.clear()
-	var err := socket.connect_to_url(target_url)
+	var err: Error = socket.connect_to_url(target_url)
 	if err != OK:
 		is_connecting = false
 		pending_url = ""
@@ -204,27 +277,35 @@ func disconnect_from_relay() -> void:
 	player_id = 0
 	host_id = 0
 	peers.clear()
-	pending_game_state.clear()
+	clear_active_match()
 
 func create_room(nickname: String = "") -> void:
 	if nickname.strip_edges() != "":
 		my_nickname = nickname.strip_edges()
 	save_config()
-	send_packet({ "type": "create_room", "name": my_nickname })
+	send_packet({ "type": "create_room", "name": my_nickname, "sessionToken": session_token })
 
 func join_room(code: String, nickname: String = "") -> void:
 	if nickname.strip_edges() != "":
 		my_nickname = nickname.strip_edges()
 	save_config()
-	var clean_code := code.strip_edges().to_upper()
-	send_packet({ "type": "join_room", "roomCode": clean_code, "name": my_nickname })
+	var clean_code: String = code.strip_edges().to_upper()
+	send_packet({ "type": "join_room", "roomCode": clean_code, "name": my_nickname, "sessionToken": session_token })
+
+func rejoin_room(code: String, nickname: String = "") -> void:
+	if nickname.strip_edges() != "":
+		my_nickname = nickname.strip_edges()
+	save_config()
+	var clean_code: String = code.strip_edges().to_upper()
+	send_packet({ "type": "rejoin_room", "roomCode": clean_code, "name": my_nickname, "sessionToken": session_token })
 
 func leave_room() -> void:
-	send_packet({ "type": "leave_room" })
+	if connected:
+		send_packet({ "type": "leave_room" })
 	room_code = ""
 	host_id = 0
 	peers.clear()
-	pending_game_state.clear()
+	clear_active_match()
 
 func send_packet(dict: Dictionary) -> void:
 	if socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
@@ -235,8 +316,8 @@ func send_packet(dict: Dictionary) -> void:
 			_handle_unexpected_disconnect("Connection lost while sending data.")
 
 func _handle_unexpected_disconnect(reason: String) -> void:
-	var was_connected := connected
-	var failed_url := pending_url if pending_url != "" else connected_url
+	var was_connected: bool = connected
+	var failed_url: String = pending_url if pending_url != "" else connected_url
 	socket.close()
 	connected = false
 	is_connecting = false
@@ -253,14 +334,36 @@ func _handle_unexpected_disconnect(reason: String) -> void:
 		last_disconnect_reason = reason
 		disconnected_from_server.emit()
 	else:
+		last_disconnect_reason = reason
 		error_received.emit("Unable to reach relay server at %s" % failed_url)
+		if active_room_code != "" and active_match_started:
+			disconnected_from_server.emit()
 
 func broadcast_action(action_type: String, data: Dictionary = {}) -> void:
+	if action_type == "start_game":
+		pending_game_state.clear()
+		last_game_results.clear()
+		set_active_match(room_code, true)
+	elif action_type == "return_to_lobby":
+		clear_active_match()
 	send_packet({
 		"type": "relay",
 		"action": action_type,
-		"sender_id": player_id,
 		"payload": data
+	})
+
+func broadcast_action_to(target_id: int, action_type: String, data: Dictionary = {}) -> void:
+	send_packet({
+		"type": "relay",
+		"action": action_type,
+		"target_id": target_id,
+		"payload": data
+	})
+
+func send_host_snapshot(state_dict: Dictionary) -> void:
+	send_packet({
+		"type": "host_snapshot",
+		"payload": state_dict
 	})
 
 func _process(delta: float) -> void:
@@ -268,7 +371,7 @@ func _process(delta: float) -> void:
 		return
 
 	socket.poll()
-	var state := socket.get_ready_state()
+	var state: WebSocketPeer.State = socket.get_ready_state()
 
 	if state == WebSocketPeer.STATE_OPEN:
 		if not connected:
@@ -285,9 +388,9 @@ func _process(delta: float) -> void:
 
 		while socket.get_available_packet_count() > 0:
 			_silence_timer = 0.0
-			var pkt = socket.get_packet()
-			var txt = pkt.get_string_from_utf8()
-			var json = JSON.parse_string(txt)
+			var pkt: PackedByteArray = socket.get_packet()
+			var txt: String = pkt.get_string_from_utf8()
+			var json: Variant = JSON.parse_string(txt)
 			if typeof(json) == TYPE_DICTIONARY:
 				handle_incoming_packet(json)
 
@@ -301,7 +404,7 @@ func _process(delta: float) -> void:
 
 	elif state == WebSocketPeer.STATE_CLOSED:
 		if connected or is_connecting:
-			var close_code := socket.get_close_code()
+			var close_code: int = socket.get_close_code()
 			print("Disconnected from relay server. Code: %d, Reason: %s" % [close_code, socket.get_close_reason()])
 			_handle_unexpected_disconnect("Disconnected from relay server (code %d)." % close_code)
 
@@ -312,12 +415,13 @@ func _parse_peers(raw_peers: Array) -> Array:
 			parsed.append({
 				"id": int(p.get("id", 0)),
 				"name": str(p.get("name", "Player")),
-				"is_host": bool(p.get("is_host", false))
+				"is_host": bool(p.get("is_host", false)),
+				"disconnected": bool(p.get("disconnected", false))
 			})
 	return parsed
 
 func handle_incoming_packet(data: Dictionary) -> void:
-	var type = str(data.get("type", ""))
+	var type: String = str(data.get("type", ""))
 	match type:
 		"pong":
 			return
@@ -326,6 +430,7 @@ func handle_incoming_packet(data: Dictionary) -> void:
 			player_id = int(data.get("playerId", 0))
 			host_id = int(data.get("hostId", player_id))
 			peers = _parse_peers(data.get("peers", []))
+			set_active_match(room_code, false)
 			room_created.emit(room_code)
 			peers_updated.emit(peers, host_id)
 		"room_joined":
@@ -333,24 +438,84 @@ func handle_incoming_packet(data: Dictionary) -> void:
 			player_id = int(data.get("playerId", 0))
 			host_id = int(data.get("hostId", 0))
 			peers = _parse_peers(data.get("peers", []))
+			set_active_match(room_code, false)
 			room_joined.emit(room_code)
 			peers_updated.emit(peers, host_id)
+		"room_rejoined":
+			room_code = str(data.get("roomCode", ""))
+			player_id = int(data.get("playerId", 0))
+			host_id = int(data.get("hostId", 0))
+			var started: bool = bool(data.get("started", false))
+			peers = _parse_peers(data.get("peers", []))
+			set_active_match(room_code, started)
+			pending_game_state.clear()
+			var raw_last: Variant = data.get("lastState", null)
+			if typeof(raw_last) == TYPE_DICTIONARY:
+				var last_dict: Dictionary = raw_last
+				if not last_dict.is_empty() and not bool(last_dict.get("is_game_over", false)):
+					pending_game_state = last_dict
+			room_rejoined.emit(room_code, started)
+			peers_updated.emit(peers, host_id)
 		"player_joined":
-			var pid = int(data.get("playerId", 0))
+			var pid: int = int(data.get("playerId", 0))
 			host_id = int(data.get("hostId", host_id))
 			peers = _parse_peers(data.get("peers", []))
 			peer_joined.emit(pid)
 			peers_updated.emit(peers, host_id)
 		"player_left":
-			var pid = int(data.get("playerId", 0))
+			var pid: int = int(data.get("playerId", 0))
 			host_id = int(data.get("hostId", host_id))
 			peers = _parse_peers(data.get("peers", []))
+			var raw_mig: Variant = data.get("migratedState", null)
+			if is_host() and typeof(raw_mig) == TYPE_DICTIONARY:
+				var mig_dict: Dictionary = raw_mig
+				if not mig_dict.is_empty():
+					host_promoted.emit(mig_dict)
 			peer_left.emit(pid)
 			peers_updated.emit(peers, host_id)
+		"peer_disconnected":
+			var pid: int = int(data.get("playerId", 0))
+			var pname: String = str(data.get("name", "Player"))
+			host_id = int(data.get("hostId", host_id))
+			peers = _parse_peers(data.get("peers", []))
+			var raw_mig: Variant = data.get("migratedState", null)
+			if is_host() and typeof(raw_mig) == TYPE_DICTIONARY:
+				var mig_dict: Dictionary = raw_mig
+				if not mig_dict.is_empty():
+					host_promoted.emit(mig_dict)
+			peer_disconnected.emit(pid, pname)
+			peers_updated.emit(peers, host_id)
+		"peer_reconnected":
+			var pid: int = int(data.get("playerId", 0))
+			var pname: String = str(data.get("name", "Player"))
+			host_id = int(data.get("hostId", host_id))
+			peers = _parse_peers(data.get("peers", []))
+			peer_reconnected.emit(pid, pname)
+			peers_updated.emit(peers, host_id)
 		"error":
-			var msg = str(data.get("message", "Unknown error"))
+			var err_code: String = str(data.get("code", ""))
+			var msg: String = str(data.get("message", "Unknown error"))
+			if err_code == "ROOM_NOT_FOUND" or err_code == "REJOIN_FAILED":
+				clear_active_match()
+			error_code_received.emit(err_code, msg)
 			error_received.emit(msg)
 		_:
-			if str(data.get("action", "")) == "sync_state":
-				pending_game_state = data.get("payload", {})
+			var action: String = str(data.get("action", ""))
+			var sender_id: int = int(data.get("sender_id", 0))
+			if action in ["start_game", "return_to_lobby", "sync_state", "room_settings"] and host_id != 0 and sender_id != host_id:
+				return
+			if action == "start_game":
+				pending_game_state.clear()
+				last_game_results.clear()
+				set_active_match(room_code, true)
+			elif action == "return_to_lobby":
+				clear_active_match()
+			elif action == "sync_state":
+				var raw_payload: Variant = data.get("payload", {})
+				if typeof(raw_payload) == TYPE_DICTIONARY:
+					var payload_dict: Dictionary = raw_payload
+					if bool(payload_dict.get("is_game_over", false)):
+						pending_game_state.clear()
+					else:
+						pending_game_state = payload_dict
 			message_received.emit(data)

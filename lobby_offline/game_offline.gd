@@ -221,9 +221,14 @@ func _refresh_ui() -> void:
 
 	# Action buttons
 	pass_button.visible = my_turn and engine.taken_from_table_this_turn != null and engine.pending_penalty_type == 0
-	var show_uno: bool = (not me.is_empty() and me["finished_rank"] == 0 and me["hand"].size() == 2 and my_turn and not engine.uno_called.get(MY_PLAYER_ID, false))
+	var show_uno: bool = (not me.is_empty() and int(me["finished_rank"]) == 0 and me["hand"].size() == 2 and my_turn and not engine.uno_called.get(MY_PLAYER_ID, false))
 	uno_button.visible = show_uno
-	trade_button.visible = my_turn and engine.settings.enable_blind_trade and engine.taken_from_table_this_turn == null and engine.pending_penalty_type == 0 and engine.pending_trade.is_empty()
+	trade_button.visible = my_turn and engine.taken_from_table_this_turn == null and engine.pending_penalty_type == 0 and engine.pending_trade.is_empty() and engine.can_offer_any_trade(MY_PLAYER_ID)
+
+	if not my_turn:
+		color_picker.visible = false
+		_pending_wild_card_id = ""
+		trade_offer_panel.visible = false
 
 	# Incoming Trade Modal
 	if not engine.pending_trade.is_empty() and int(engine.pending_trade.get("to_id", 0)) == MY_PLAYER_ID:

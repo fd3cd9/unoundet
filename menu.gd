@@ -11,8 +11,8 @@ func _ready() -> void:
 	settings_panel.visible = false
 	_sync_ui_from_settings()
 
-	# If opened with ?room=ABCD in browser URL, jump straight to Online Menu
-	if Network.initial_room_code_from_url != "":
+	# If opened with ?room=ABCD or reloading during an active match, jump straight to Online Menu
+	if Network.initial_room_code_from_url != "" or (Network.active_room_code != "" and Network.active_match_started):
 		call_deferred("_go_online_from_invite")
 
 func _go_online_from_invite() -> void:

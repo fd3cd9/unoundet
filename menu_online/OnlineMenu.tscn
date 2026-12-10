@@ -157,7 +157,7 @@ text = "Blind Trade with Trade Lock"
 
 [node name="StackingCheck" type="CheckBox" parent="Root/Columns/RightCol" unique_id=601018]
 layout_mode = 2
-text = "Stack +2 / +4 Penalties"
+text = "Sum +2 / +4 Penalties (transfer always on)"
 
 [node name="ModifiersHint" type="Label" parent="Root/Columns/RightCol" unique_id=601019]
 layout_mode = 2

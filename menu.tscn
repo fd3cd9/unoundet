@@ -102,7 +102,7 @@ text = "Blind Trade with Trade Lock"
 
 [node name="StackingCheck" type="CheckBox" parent="SettingsPanel/Margin/VBox" unique_id=501012]
 layout_mode = 2
-text = "Stack +2 / +4 Penalties"
+text = "Sum +2 / +4 Penalties (transfer always on)"
 
 [node name="CloseSettings" type="Button" parent="SettingsPanel/Margin/VBox" unique_id=501013]
 layout_mode = 2

@@ -72,7 +72,7 @@ static func make_bot_move(engine: GameEngine, bot_id: int) -> void:
 
 	# 1. Handle active +2 penalty
 	if engine.pending_penalty_type == 13:
-		if engine.settings.enable_stacking:
+		if engine.plus_two_taken_this_penalty == 0:
 			for c in bot_hand:
 				if c.weight == 13:
 					if bot_hand.size() == 2:
@@ -92,7 +92,7 @@ static func make_bot_move(engine: GameEngine, bot_id: int) -> void:
 
 	# 2. Handle active +4 penalty
 	if engine.pending_penalty_type == 14:
-		if engine.settings.enable_stacking:
+		if engine.plus_two_taken_this_penalty == 0:
 			for c in bot_hand:
 				if c.weight == 14:
 					if bot_hand.size() == 2:
@@ -126,6 +126,8 @@ static func make_bot_move(engine: GameEngine, bot_id: int) -> void:
 			if check["can"]:
 				var take_res = engine.draw_market_card(bot_id, i)
 				if take_res.get("success", false):
+					if bot_hand.size() == 2:
+						engine.call_uno(bot_id)
 					var chosen_color := 1
 					if tc.weight == 12 or tc.weight == 14:
 						chosen_color = _pick_best_color(bot_hand)
@@ -144,6 +146,8 @@ static func make_bot_move(engine: GameEngine, bot_id: int) -> void:
 	if take_deck.get("success", false) and engine.taken_from_table_this_turn != null:
 		var drawn: Card = engine.taken_from_table_this_turn
 		if engine.can_play_card(bot_id, drawn)["can"]:
+			if bot_hand.size() == 2:
+				engine.call_uno(bot_id)
 			var clr := _pick_best_color(bot_hand) if (drawn.weight == 12 or drawn.weight == 14) else 1
 			engine.play_card(bot_id, drawn.id, clr)
 		else:

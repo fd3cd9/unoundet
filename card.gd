@@ -1,6 +1,8 @@
 class_name Card
 extends RefCounted
 
+static var _next_uid: int = 0
+
 var id: String
 var clr: int # 0: Wild, 1: Red, 2: Blue, 3: Green, 4: Yellow
 var weight: int # 0-9: numbers, 10: Reverse, 11: Block, 12: Wild, 13: +2, 14: +4
@@ -13,7 +15,8 @@ func _init(c: int = 0, w: int = 0, card_id: String = "", locked: bool = false):
 	if card_id != "":
 		id = card_id
 	else:
-		id = "card_%d_%d_%d" % [clr, weight, randi() % 1000000]
+		_next_uid += 1
+		id = "card_%d_%d_%d_%d" % [clr, weight, _next_uid, randi() % 100000]
 
 func to_dict() -> Dictionary:
 	return {
