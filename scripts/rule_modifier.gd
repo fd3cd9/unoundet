@@ -4,6 +4,14 @@ extends RefCounted
 var id: String = "base_modifier"
 var name: String = "Base Rule Modifier"
 
+static func create_by_id(mod_id: String) -> RuleModifier:
+	# Placeholder factory for future 3 lobby modifiers
+	match mod_id:
+		"base_modifier":
+			return RuleModifier.new()
+		_:
+			return null
+
 func on_game_start(_engine) -> void:
 	pass
 

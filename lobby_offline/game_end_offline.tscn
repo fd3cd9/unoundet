@@ -2,24 +2,44 @@
 
 [ext_resource type="Script" uid="uid://bkuq6bvmmyxkb" path="res://lobby_offline/game_end_offline.gd" id="1_nbjte"]
 
-[node name="Node2D" type="Node2D" unique_id=64213852]
+[node name="GameEnd" type="Node2D" unique_id=64213852]
 script = ExtResource("1_nbjte")
 
 [node name="Text" type="Label" parent="." unique_id=8022913]
-offset_left = 464.0
-offset_top = 120.0
-offset_right = 715.0
-offset_bottom = 234.0
-theme_override_font_sizes/font_size = 38
-text = "Game end"
+offset_left = 376.0
+offset_top = 64.0
+offset_right = 776.0
+offset_bottom = 136.0
+theme_override_font_sizes/font_size = 40
+text = "Match Results"
 horizontal_alignment = 1
 vertical_alignment = 1
 
+[node name="ResultsLabel" type="Label" parent="." unique_id=901001]
+offset_left = 326.0
+offset_top = 152.0
+offset_right = 826.0
+offset_bottom = 356.0
+theme_override_font_sizes/font_size = 26
+text = "#1 — Winner"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="PlayAgainButton" type="Button" parent="." unique_id=901002]
+offset_left = 366.0
+offset_top = 384.0
+offset_right = 566.0
+offset_bottom = 456.0
+theme_override_font_sizes/font_size = 20
+text = "Play Again"
+
 [node name="Menu_button" type="Button" parent="." unique_id=1496982801]
-offset_left = 507.0
-offset_top = 244.0
-offset_right = 682.0
-offset_bottom = 323.0
+offset_left = 586.0
+offset_top = 384.0
+offset_right = 786.0
+offset_bottom = 456.0
+theme_override_font_sizes/font_size = 20
 text = "Menu"
 
+[connection signal="pressed" from="PlayAgainButton" to="." method="_on_play_again_pressed"]
 [connection signal="pressed" from="Menu_button" to="." method="_on_menu_button_pressed"]

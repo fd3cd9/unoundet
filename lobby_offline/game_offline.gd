@@ -1,569 +1,416 @@
 extends Node2D
 
-@onready var hand_container = $Containers/ScrollContainer/HandContainer
-@onready var table_container = $Containers/TableContainer
-@onready var history_container = $Containers/ScrollHistory/HistoryContainer
+const MY_PLAYER_ID := 1
 
-var hand_buttons : Array = []
-var table_buttons : Array = []
+@onready var opponents_box: HBoxContainer = $OpponentsBox
+@onready var hand_container: HBoxContainer = $Containers/ScrollContainer/HandContainer
+@onready var table_container: VBoxContainer = $Containers/TableContainer
+@onready var scroll_history: ScrollContainer = $Containers/ScrollHistory
+@onready var history_container: HBoxContainer = $Containers/ScrollHistory/HistoryContainer
+@onready var current_card_panel: Panel = $CurrentCard
+@onready var turn_label: Label = $Turn/Turn_is
+@onready var status_label: Label = $StatusLabel
 
-# кнопка Pass (Control Node) — скрыта по умолчанию
-@onready var pass_button = $Buttons/PassButton
-@onready var current_card_node = $CurrentCard
-@onready var color_picker = $ColorPicker
-@onready var bot_cards = $Bot_cards/Bot_cardsL
-@onready var turn_label = $Turn/Turn_is
-@onready var uno_button = $Buttons/UnoButton
+@onready var pass_button: Button = $Buttons/PassButton
+@onready var uno_button: Button = $Buttons/UnoButton
+@onready var trade_button: Button = $Buttons/TradeButton
+@onready var back_button: Button = $BackButton
 
-const START_HAND = 7
-var deck = []
-var player_hand = []
-var bot_hand = []
-var table_cards = [] # 3 открытые карты
-var played_cards = []
-var current_card : Card = null
-var has_taken_from_table: bool = false
-var temp_taken_card: Card = null  # карта, которую взяли с открытых
-var turn : String = "player"  # "player" или "bot"
+@onready var color_picker: Control = $ColorPicker
+@onready var trade_offer_panel: PanelContainer = $TradeOfferPanel
+@onready var trade_offer_targets: HBoxContainer = $TradeOfferPanel/Margin/VBox/TargetsBox
+@onready var trade_offer_cards: HBoxContainer = $TradeOfferPanel/Margin/VBox/CardsScroll/CardsBox
 
-var plus_two_active : bool = false
-var plus_four_active : bool = false
-var plus_two_taken : int = 0
-var pending_wild : bool = false
-var uno_pressed : bool = false
+@onready var incoming_trade_panel: PanelContainer = $IncomingTradePanel
+@onready var incoming_trade_title: Label = $IncomingTradePanel/Margin/VBox/TitleLabel
+@onready var incoming_trade_cards: HBoxContainer = $IncomingTradePanel/Margin/VBox/CardsScroll/CardsBox
 
-var rng = RandomNumberGenerator.new()
+var engine: GameEngine
+var _pending_wild_card_id: String = ""
+var _selected_trade_target_id: int = 0
+var _selected_trade_card_id: String = ""
+var _selected_incoming_card_id: String = ""
+var _bot_busy: bool = false
 
+func _ready() -> void:
+	$ColorPicker/RedButton.pressed.connect(func(): _on_color_chosen(1))
+	$ColorPicker/BlueButton.pressed.connect(func(): _on_color_chosen(2))
+	$ColorPicker/GreenButton.pressed.connect(func(): _on_color_chosen(3))
+	$ColorPicker/YellowButton.pressed.connect(func(): _on_color_chosen(4))
+	pass_button.pressed.connect(_on_pass_pressed)
+	uno_button.pressed.connect(_on_uno_pressed)
+	trade_button.pressed.connect(_on_trade_pressed)
+	back_button.pressed.connect(_on_back_pressed)
 
-func wait(seconds: int) -> void:
-	await get_tree().create_timer(seconds).timeout
-
-
-func create_deck(): #cоздание колоды
-	for clr in range(1,5): # 4 цвета
-		deck.append(Card.new(clr, 0)) #по одному нулю на цвет
-		for c in range(2): # по два раза на цвет
-			for num in range(1,10): # 0-9
-				deck.append(Card.new(clr, num))
-			deck.append(Card.new(clr, 10)) # reverse
-			deck.append(Card.new(clr, 11)) # block
-			deck.append(Card.new(clr, 13)) # +2
-	# wild карты
-	for i in range(4):
-		deck.append(Card.new(0, 12)) # wild
-		deck.append(Card.new(0, 14)) # +4
-
-
-func draw_card(): #Взять карту из колоды
-	if deck.is_empty():
-		print("Deck empty! Reshuffling")
-		for i in range(played_cards.size()):
-			deck.append(played_cards[i])
-			deck.shuffle()
-		return deck.pop_back()
-	return deck.pop_back()
-
-
-func deal_cards(): #Раздать карты
-	for i in range(START_HAND):
-		player_hand.append(draw_card())
-		bot_hand.append(draw_card())
-
-
-func spawn_table_cards(): #Три открытые карты
-	for i in range(3):
-		table_cards.append(draw_card())
-
-
-func can_play(card : Card) -> bool:
-	if card.weight == 12:
-		if plus_two_active or plus_four_active: return false
-		return true 
-	if card.weight == 14:
-		if plus_two_active: return false
-		return true	
-	if card.clr == current_card.clr:
-		return true
-	if card.weight == current_card.weight:
-		return true
-	if (card.weight == 12 or card.weight == 14) and (card.clr == current_card.clr):
-		return true
-	return false
-
-
-func update_screen():
-	bot_cards.text = str(bot_hand.size())
-	update_hand_buttons()
-	update_table_buttons()
-	update_history()
-	update_current_card()
-
-
-func end_player_turn():
-	has_taken_from_table = false
-	temp_taken_card = null
-	show_pass_button(false)
-	update_screen()
-	next_turn()
-
-
-func show_color_picker():
-	color_picker.visible = true
-
-
-func choose_color(clr):
-	current_card.clr = clr
 	color_picker.visible = false
-	pending_wild = false
-	print("Color chosen:", clr)
-	played_cards.append(current_card)
-	end_player_turn()
+	trade_offer_panel.visible = false
+	incoming_trade_panel.visible = false
 
+	engine = GameEngine.new(Network.room_settings)
+	engine.state_changed.connect(_on_state_changed)
+	engine.game_over.connect(_on_game_over)
+	engine.trade_requested.connect(_on_trade_requested)
 
-func printer(who,what,card):
-	var col : String = ""
-	var wei : String = ""
+	var player_list := [{"id": MY_PLAYER_ID, "name": Network.my_nickname if Network.my_nickname != "" else "You", "is_bot": false}]
+	var bot_count := clampi(Network.offline_bot_count, 1, 3)
+	for i in range(1, bot_count + 1):
+		player_list.append({"id": 100 + i, "name": "Bot %d" % i, "is_bot": true})
+
+	engine.setup_game(player_list)
+
+func _on_state_changed() -> void:
+	_refresh_ui()
+	_trigger_bot_if_needed()
+
+func _trigger_bot_if_needed() -> void:
+	if _bot_busy or engine == null or engine.is_game_over:
+		return
+
+	if not engine.pending_trade.is_empty():
+		var target_id := int(engine.pending_trade.get("to_id", 0))
+		var target := engine.find_player(target_id)
+		if not target.is_empty() and target["is_bot"]:
+			_bot_busy = true
+			await UnoBotAI.handle_pending_trade(engine, target_id)
+			_bot_busy = false
+			_trigger_bot_if_needed()
+		return
+
+	var cur := engine.get_current_player()
+	if not cur.is_empty() and cur["is_bot"]:
+		_bot_busy = true
+		await UnoBotAI.make_bot_move(engine, cur["id"])
+		_bot_busy = false
+		_trigger_bot_if_needed()
+
+func _on_trade_requested(_from_id: int, _to_id: int) -> void:
+	_refresh_ui()
+
+func _on_game_over(results: Array) -> void:
+	Network.last_game_results = results
+	Network.last_game_was_online = false
+	await get_tree().create_timer(0.8).timeout
+	if is_inside_tree():
+		get_tree().change_scene_to_file("res://lobby_offline/game_end_offline.tscn")
+
+func _create_card_visual(card: Card, min_size: Vector2, font_sz: int) -> Control:
+	var card_node := ColorRect.new()
+	card_node.custom_minimum_size = min_size
 	match card.clr:
-		1: col = "Red"
-		2: col = "Blue"
-		3: col = "Green"
-		4: col = "Yellow"
-		0: col = "Wild"
-	# добавляем текст
+		1: card_node.color = Color(0.75, 0.14, 0.14)
+		2: card_node.color = Color(0.14, 0.32, 0.78)
+		3: card_node.color = Color(0.11, 0.56, 0.25)
+		4: card_node.color = Color(0.76, 0.62, 0.08)
+		_: card_node.color = Color(0.18, 0.18, 0.22)
+
+	var label := Label.new()
+	var txt := ""
 	match card.weight:
-		0,1,2,3,4,5,6,7,8,9:
-			wei = str(card.weight)
-		10:
-			wei = "Reverse"
-		11:
-			wei = "Block"
-		12:
-			wei = "Wild"
-		13:
-			wei = "+2"
-		14:
-			wei = "+4"
-	print(who," ",what,": ", col," ", wei)
-
-
-func play_card_from_hand(index: int):
-	if turn != "player":
-		print("Not your turn!")
-		return
-	if has_taken_from_table:
-		# игрок может сыграть только взятую карту
-		if player_hand[index] != temp_taken_card:
-			print("Cannot play other cards after taking from table!")
-			return
-	if index < 0 or index >= player_hand.size():
-		print("Invalid index")
-		return
-	var card = player_hand[index]
-	if plus_two_active == true and player_hand[index].weight != 13:
-		print("Must play +2 or take 2 cards")
-		return
-	if plus_four_active == true and player_hand[index].weight != 14:
-		print("Must play +4 or take 4 cards")
-		return
-	if can_play(card):
-		current_card = card
-		player_hand.remove_at(index)
-		if card.weight == 13:
-			plus_two_active = true
-			plus_two_taken = 0
-		if card.weight == 14:
-			plus_four_active = true
-		if current_card.weight == 12 or current_card.weight == 14:
-			pending_wild = true
-			show_color_picker()
-			show_pass_button(false)
-			update_screen()
-			printer("Player", "played",current_card)
-			if player_hand.size() == 0:
-				print("Player won!")
-				get_tree().change_scene_to_file("res://game_end_offline.tscn")
-				return
-			return
-		played_cards.append(card)
-		if card == temp_taken_card:
-			temp_taken_card = null
-			has_taken_from_table = false
-		printer("Player", "played",current_card)
-		if card.weight == 11: 
-			turn = "bot"
-			next_turn()
-			show_pass_button(false)
-			return
-		if player_hand.size() == 0:
-			print("Player won!")
-			get_tree().change_scene_to_file("res://game_end_offline.tscn")
-			return
-		end_player_turn()
-	else:
-		print("Cannot play this card!")
-
-
-func click_table_card(index: int):
-	if turn != "player" or has_taken_from_table:
-		return
-	# игрок берёт карту
-	if plus_two_active:
-		var card = table_cards[index]
-		player_hand.append(card)
-		table_cards.pop_at(index)
-		plus_two_taken += 1
-		if plus_two_taken >= 2:
-			print("Player took two cards")
-			plus_two_taken = 0
-			plus_two_active = false
-			table_cards.append(draw_card()) 
-			table_cards.append(draw_card()) 
-			update_screen()
-			end_player_turn()
-			return
-		update_screen()
-		return
-	if plus_four_active:
-		print("Player took four cards")
-		player_hand.append(table_cards[0])
-		player_hand.append(table_cards[1])
-		player_hand.append(table_cards[2])
-		player_hand.append(draw_card())
-		table_cards[0] = draw_card()
-		table_cards[1] = draw_card()
-		table_cards[2] = draw_card()
-		plus_four_active = false
-		update_screen()
-		end_player_turn()
-		return
-	temp_taken_card = table_cards[index]
-	has_taken_from_table = true
-	player_hand.append(temp_taken_card)
-	if player_hand.size() == 2: 
-		uno_button_visible()
-	if player_hand.size() == 3: 
-		uno_button_invisible()
-	# заменяем карту на столе
-	table_cards[index] = draw_card()
-	printer("Player", "took", temp_taken_card)
-	show_pass_button(true)
-	update_screen()
-
-
-func pass_turn():
-	uno_button_invisible()
-	has_taken_from_table = false
-	temp_taken_card = null
-	print("Player passed turn")
-	update_screen()
-	end_player_turn()
-
-
-func bot_move():
-	print("Bot's turn!")
-	var sec = rng.randf_range(1.5, 2.5)
-	await get_tree().create_timer(sec).timeout
-	# ищем карту, которую можно сыграть
-	var played = false
-	if plus_two_active:
-		for i in range(bot_hand.size()):
-			if bot_hand[i].weight == 13:
-				current_card = bot_hand[i]
-				played_cards.append(current_card)
-				bot_hand.remove_at(i)
-				printer("Bot","played",current_card)
-				next_turn()
-				return
-		print("Bot takes two cards")
-		bot_hand.append(table_cards[0])
-		bot_hand.append(table_cards[1])
-		table_cards[0] = draw_card()
-		table_cards[1] = draw_card()
-		plus_two_active = false
-		next_turn()
-		return
-	if plus_four_active:
-		for i in range(bot_hand.size()):
-			if bot_hand[i].weight == 14:
-				current_card = bot_hand[i]
-				if bot_hand.size() >= 1:
-					current_card.clr = bot_hand[0].clr
-				else:
-					current_card.clr = 1 
-				played_cards.append(current_card)
-				bot_hand.remove_at(i)
-				printer("Bot","played",current_card)
-				next_turn()
-				return
-		print("Bot takes four cards")
-		bot_hand.append(table_cards[0])
-		bot_hand.append(table_cards[1])
-		bot_hand.append(table_cards[2])
-		bot_hand.append(draw_card())
-		table_cards[0] = draw_card()
-		table_cards[1] = draw_card()
-		table_cards[2] = draw_card()
-		plus_four_active = false
-		next_turn()
-		return
-	for i in range(bot_hand.size()):
-		if can_play(bot_hand[i]):
-			current_card = bot_hand[i]
-			update_screen()
-			bot_hand.remove_at(i)
-			if current_card.weight == 12 or current_card.weight == 14:
-				if bot_hand.size() >= 1:
-					current_card.clr = bot_hand[0].clr
-				else:
-					current_card.clr = 1
-			if current_card.weight == 13: plus_two_active = true
-			if current_card.weight == 14: plus_four_active = true
-			if current_card.weight == 11: 
-				printer("Bot","played",current_card)
-				turn = "player"
-				played_cards.append(current_card)
-				next_turn()
-				return
-			played_cards.append(current_card)
-			printer("Bot","played",current_card)
-			played = true
-			break
-	# если нет подходящей карты, берём карту с открытых
-	if not played and table_cards.size() > 0:
-		for i in range(table_cards.size()):
-			if can_play(table_cards[i]):
-				current_card = table_cards[i]
-				update_screen()
-				if current_card.weight == 12 or current_card.weight == 14:
-					if bot_hand.size() >= 1:
-						current_card.clr = bot_hand[0].clr
-					else:
-						current_card.clr = 1
-				if current_card.weight == 13: plus_two_active = true # +2 
-				if current_card.weight == 14: plus_four_active = true # +4
-				if current_card.weight == 11: # block
-					printer("Bot","played",current_card)
-					turn = "player"
-					played_cards.append(current_card)
-					next_turn()
-					return
-				played_cards.append(current_card)
-				table_cards[i] = draw_card()
-				printer("Bot","played from table",current_card)
-				played = true
-				break
-	# если так и не сыграл, берём карту в руку (например первую открыту)
-	if not played and table_cards.size() > 0:
-		bot_hand.append(table_cards[0])
-		table_cards[0] = draw_card()
-		print("Bot took a card from table")
-	update_screen()
-	if (bot_hand.size() == 0):
-		print("Bot Won!!!")
-		get_tree().change_scene_to_file("res://game_end_offline.tscn")
-		return
-	# передаём ход обратно игроку
-	next_turn()
-
-
-func create_card_rect(card: Card) -> Control:
-	var card_node = ColorRect.new()
-	card_node.custom_minimum_size = Vector2(80, 120)  # размер карты
-	# задаём цвет
-	match card.clr:
-		1: card_node.color = Color.DARK_RED
-		2: card_node.color = Color.DARK_BLUE
-		3: card_node.color = Color.DARK_GREEN
-		4: card_node.color = Color.DARK_KHAKI
-		0: card_node.color = Color.DARK_GRAY  # Wild / +4
-	# добавляем текст
-	var label = Label.new()
-	match card.weight:
-		0,1,2,3,4,5,6,7,8,9:
-			label.text = str(card.weight)
-		10:
-			label.text = "Reverse"
-		11:
-			label.text = "Block"
-		12:
-			label.text = "Wild"
-		13:
-			label.text = "+2"
-		14:
-			label.text = "+4"
-	label.horizontal_alignment = 1
-	label.vertical_alignment = 1
-	label.autowrap_mode = 2 
-	label.anchor_left = 0
-	label.anchor_top = 0
-	label.anchor_right = 1
-	label.anchor_bottom = 1
-	label.add_theme_font_size_override("font_size", 25)
+		0, 1, 2, 3, 4, 5, 6, 7, 8, 9:
+			txt = str(card.weight)
+		10: txt = "Reverse"
+		11: txt = "Block"
+		12: txt = "Wild"
+		13: txt = "+2"
+		14: txt = "+4"
+	if card.is_trade_locked:
+		txt += "\n[Lock]"
+	label.text = txt
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	label.add_theme_font_size_override("font_size", font_sz)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card_node.add_child(label)
 	return card_node
 
+func _clear_children(node: Node) -> void:
+	for child in node.get_children():
+		node.remove_child(child)
+		child.queue_free()
 
-func update_hand_buttons():
-	# удаляем старые
-	for btn in hand_buttons:
-		btn.queue_free()
-	hand_buttons.clear()
-	for i in range(player_hand.size()):
-		var card_node = create_card_rect(player_hand[i])
-		card_node.anchor_left = 0
-		card_node.anchor_top = 0
-		card_node.anchor_right = 1
-		card_node.anchor_bottom = 1
-		card_node.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		# делаем кнопку кликабельной
-		var button = Button.new()
-		button.custom_minimum_size = Vector2(100,160)
-		button.add_child(card_node)
-		button.connect("pressed", Callable(self, "play_card_from_hand").bind(i))
-		# блокируем карты, если взяли карту с открытых
-		if has_taken_from_table and temp_taken_card != null and player_hand[i] != temp_taken_card:
-			button.disabled = true
-		hand_container.add_child(button)
-		hand_buttons.append(button)
+func _refresh_ui() -> void:
+	if engine == null:
+		return
 
+	var cur := engine.get_current_player()
+	var my_turn: bool = (not cur.is_empty() and cur["id"] == MY_PLAYER_ID and not engine.is_game_over)
+	var me := engine.find_player(MY_PLAYER_ID)
 
-func update_table_buttons():
-	for btn in table_buttons:
-		btn.queue_free()
-	table_buttons.clear()
-	for i in range(table_cards.size()):
-		var card_node = create_card_rect(table_cards[i])
-		card_node.anchor_left = 0
-		card_node.anchor_top = 0
-		card_node.anchor_right = 1
-		card_node.anchor_bottom = 1
-		var button = Button.new()
-		button.custom_minimum_size = Vector2(80,120)
-		card_node.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		button.add_child(card_node)
-		button.connect("pressed", Callable(self, "click_table_card").bind(i))
-		if has_taken_from_table:
-			button.disabled = true
-		table_container.add_child(button)
-		table_buttons.append(button)
+	# Turn & status header
+	var dir_txt := "CW" if engine.direction == 1 else "CCW"
+	var pen_txt := ""
+	if engine.pending_penalty_type == 13:
+		pen_txt = "\nPenalty: +%d (%d/%d)" % [engine.stacked_penalty_count, engine.plus_two_taken_this_penalty, engine.stacked_penalty_count]
+	elif engine.pending_penalty_type == 14:
+		pen_txt = "\nPenalty: +%d" % engine.stacked_penalty_count
+	turn_label.text = "%s\n(%s)%s" % [cur.get("name", "-"), dir_txt, pen_txt]
+	status_label.text = engine.last_event_text
 
-var size : int = 0
-var node_store : Array = []
-func update_history():
-	if size != played_cards.size():
-		size = played_cards.size()
-		if size >= 2:
-			if size >= 10:
-				node_store[0].queue_free()
-				history_container.remove_child(node_store[0])
-				node_store.pop_at(0)
-			var card_node = create_card_rect(played_cards[-2])
-			card_node.anchor_left = 0
-			card_node.anchor_top = 0
-			card_node.anchor_right = 1
-			card_node.anchor_bottom = 1
-			card_node.custom_minimum_size = Vector2(60,100)
-			node_store.append(card_node)
-			history_container.add_child(card_node)
-			
+	# Opponents
+	_clear_children(opponents_box)
+	for p in engine.players:
+		if p["id"] == MY_PLAYER_ID:
+			continue
+		var panel := PanelContainer.new()
+		panel.custom_minimum_size = Vector2(180, 72)
+		var lbl := Label.new()
+		var rank_str := " (#%d)" % p["finished_rank"] if p["finished_rank"] > 0 else ""
+		var active_str := " [TURN]" if (not cur.is_empty() and cur["id"] == p["id"]) else ""
+		var uno_str := " UNO!" if (p["hand"].size() == 1 and p["finished_rank"] == 0) else ""
+		lbl.text = "%s%s%s\nCards: %d%s" % [p["name"], active_str, rank_str, p["hand"].size(), uno_str]
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		panel.add_child(lbl)
+		opponents_box.add_child(panel)
 
+	# Current card
+	_clear_children(current_card_panel)
+	if engine.current_card != null:
+		var cc := _create_card_visual(engine.current_card, Vector2(170, 240), 30)
+		cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+		current_card_panel.add_child(cc)
 
-func uno_button_visible():
-	uno_button.visible = true
+	# History (newest played card added on the left, pushing older cards to the right)
+	_clear_children(history_container)
+	var hist_end: int = engine.played_cards.size() - 2
+	var hist_start: int = maxi(0, engine.played_cards.size() - 11)
+	for i in range(hist_end, hist_start - 1, -1):
+		var hc := _create_card_visual(engine.played_cards[i], Vector2(60, 96), 14)
+		history_container.add_child(hc)
+	scroll_history.scroll_horizontal = 0
 
-func uno_button_invisible():
-	uno_button.visible = false
-
-func _on_uno_button_pressed() -> void:
-	uno_pressed = true
-	uno_button.visible = false
-	pass # Replace with function body.
-
-
-func show_pass_button(show: bool):
-	pass_button.visible = show
-
-
-func next_turn():
-	if uno_button.visible == true and uno_pressed == false:
-		player_hand.append(table_cards[0])
-		player_hand.append(table_cards[1])
-		player_hand.append(table_cards[2])
-		table_cards[0] = draw_card()
-		table_cards[1] = draw_card()
-		table_cards[2] = draw_card()
-		update_screen()
-		uno_button_invisible()
-		print("Player have not said UNO! Plus 3 cards")
-	if uno_button.visible == false and uno_pressed == true:
-		uno_pressed = false
-	if turn == "player":
-		turn = "bot"
-		turn_label.text = turn
-		bot_move()
+	# Open Market or Draw Deck
+	_clear_children(table_container)
+	if engine.settings.enable_open_market:
+		for i in range(engine.table_cards.size()):
+			var tc: Card = engine.table_cards[i]
+			var btn := Button.new()
+			btn.custom_minimum_size = Vector2(92, 112)
+			var card_vis := _create_card_visual(tc, Vector2(80, 100), 18)
+			card_vis.set_anchors_preset(Control.PRESET_FULL_RECT)
+			card_vis.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			btn.add_child(card_vis)
+			btn.disabled = not (my_turn and engine.pending_trade.is_empty() and (engine.taken_from_table_this_turn == null or engine.pending_penalty_type != 0))
+			btn.pressed.connect(_on_market_clicked.bind(i))
+			table_container.add_child(btn)
 	else:
-		update_screen()
-		if player_hand.size() == 2:
-			uno_button_visible()
-		turn = "player"
-		turn_label.text = turn
-		print("Player's turn!")
-		# игрок ждёт клика на кнопку/карты
+		var deck_btn := Button.new()
+		deck_btn.custom_minimum_size = Vector2(96, 130)
+		deck_btn.text = "Draw\nDeck"
+		deck_btn.disabled = not (my_turn and engine.pending_trade.is_empty() and (engine.taken_from_table_this_turn == null or engine.pending_penalty_type != 0))
+		deck_btn.pressed.connect(_on_market_clicked.bind(0))
+		table_container.add_child(deck_btn)
 
+	# Hand
+	_clear_children(hand_container)
+	if not me.is_empty():
+		for c in me["hand"]:
+			var btn := Button.new()
+			btn.custom_minimum_size = Vector2(100, 156)
+			var card_vis := _create_card_visual(c, Vector2(90, 144), 22)
+			card_vis.set_anchors_preset(Control.PRESET_FULL_RECT)
+			card_vis.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			btn.add_child(card_vis)
+			var can_play: bool = bool(engine.can_play_card(MY_PLAYER_ID, c).get("can", false))
+			btn.disabled = not can_play
+			btn.modulate = Color(1, 1, 1, 1) if can_play else Color(0.65, 0.65, 0.65, 0.9)
+			btn.pressed.connect(_on_hand_card_clicked.bind(c.id))
+			hand_container.add_child(btn)
 
-func update_current_card():
-	var card_rect = create_card_rect(current_card)
-	card_rect.anchor_left = 0
-	card_rect.anchor_top = 0
-	card_rect.anchor_right = 1
-	card_rect.anchor_bottom = 1
-	card_rect.offset_left = 0
-	card_rect.offset_top = 0
-	card_rect.offset_right = 0
-	card_rect.offset_bottom = 0
-	current_card_node.add_child(card_rect)
+	# Action buttons
+	pass_button.visible = my_turn and engine.taken_from_table_this_turn != null and engine.pending_penalty_type == 0
+	var show_uno: bool = (not me.is_empty() and me["finished_rank"] == 0 and me["hand"].size() == 2 and my_turn and not engine.uno_called.get(MY_PLAYER_ID, false))
+	uno_button.visible = show_uno
+	trade_button.visible = my_turn and engine.settings.enable_blind_trade and engine.taken_from_table_this_turn == null and engine.pending_penalty_type == 0 and engine.pending_trade.is_empty()
 
-# Called when the node enters the scene tree for the first time.
-func _ready() -> void:
-	$ColorPicker/RedButton.pressed.connect(func(): choose_color(1))
-	$ColorPicker/BlueButton.pressed.connect(func(): choose_color(2))
-	$ColorPicker/GreenButton.pressed.connect(func(): choose_color(3))
-	$ColorPicker/YellowButton.pressed.connect(func(): choose_color(4))
-	pass_button.pressed.connect(pass_turn)
-	pass_button.visible = false
-	# 1Создаём колоду и тасуем
-	create_deck()
-	deck.shuffle()
-	# Раздаём карты
-	deal_cards()
-	# Создаём три открытые карты на столе
-	spawn_table_cards()
-	
-	# Берём стартовую карту на стол
-	
-	for i in range(deck.size()-1,0,-1):
-		if deck[i].weight <= 9:
-			current_card = deck[i]
-			deck.pop_at(i)
-			break
-	update_current_card()
-	played_cards.append(current_card)
-	print("Current card:", current_card.clr, current_card.weight)
-	
-	# Инициализация UI
-	update_screen()
-	show_pass_button(false)
+	# Incoming Trade Modal
+	if not engine.pending_trade.is_empty() and int(engine.pending_trade.get("to_id", 0)) == MY_PLAYER_ID:
+		_show_incoming_trade_modal()
+	else:
+		incoming_trade_panel.visible = false
 
-	# Начинаем игру с хода игрока
-	turn = "player"
-	print("Player's turn!")
-	
-	pass # Replace with function body.
+func _on_hand_card_clicked(card_id: String) -> void:
+	var card := engine.get_card_by_id(MY_PLAYER_ID, card_id)
+	if card == null:
+		return
+	if card.weight == 12 or card.weight == 14:
+		_pending_wild_card_id = card_id
+		color_picker.visible = true
+		return
+	var res := engine.play_card(MY_PLAYER_ID, card_id)
+	if not res.get("success", false):
+		status_label.text = str(res.get("reason", ""))
 
+func _on_color_chosen(clr: int) -> void:
+	color_picker.visible = false
+	if _pending_wild_card_id != "":
+		var cid := _pending_wild_card_id
+		_pending_wild_card_id = ""
+		var res := engine.play_card(MY_PLAYER_ID, cid, clr)
+		if not res.get("success", false):
+			status_label.text = str(res.get("reason", ""))
 
-# Called every frame. 'delta' is the elapsed time since the previous frame.
-func _process(delta: float) -> void:
-	pass
+func _on_market_clicked(idx: int) -> void:
+	var res := engine.draw_market_card(MY_PLAYER_ID, idx)
+	if not res.get("success", false):
+		status_label.text = str(res.get("reason", ""))
+
+func _on_pass_pressed() -> void:
+	var res := engine.pass_turn(MY_PLAYER_ID)
+	if not res.get("success", false):
+		status_label.text = str(res.get("reason", ""))
+
+func _on_uno_pressed() -> void:
+	engine.call_uno(MY_PLAYER_ID)
+
+func _build_trade_card_button(c: Card, is_incoming: bool) -> Button:
+	var cbtn := Button.new()
+	cbtn.custom_minimum_size = Vector2(88, 126)
+	cbtn.focus_mode = Control.FOCUS_NONE
+	cbtn.mouse_filter = Control.MOUSE_FILTER_STOP
+	cbtn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	cbtn.set_meta("card_id", c.id)
+
+	var cv := _create_card_visual(c, Vector2(76, 114), 16)
+	cv.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cv.offset_left = 6
+	cv.offset_top = 6
+	cv.offset_right = -6
+	cv.offset_bottom = -6
+	cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cbtn.add_child(cv)
+
+	if is_incoming:
+		cbtn.pressed.connect(_on_incoming_trade_card_clicked.bind(c.id))
+	else:
+		cbtn.pressed.connect(_on_trade_offer_card_clicked.bind(c.id))
+	return cbtn
+
+func _apply_selection_style(btn: Button, selected: bool) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.95, 0.78, 0.12, 1.0) if selected else Color(0.18, 0.2, 0.25, 1.0)
+	sb.border_color = Color(1.0, 0.92, 0.35, 1.0) if selected else Color(0.35, 0.38, 0.45, 1.0)
+	sb.set_border_width_all(3 if selected else 1)
+	sb.set_corner_radius_all(6)
+	btn.add_theme_stylebox_override("normal", sb)
+	btn.add_theme_stylebox_override("hover", sb)
+	btn.add_theme_stylebox_override("pressed", sb)
+	btn.modulate = Color(1.08, 1.08, 1.08, 1.0) if selected else Color(0.75, 0.75, 0.75, 0.92)
+
+func _refresh_trade_offer_selection() -> void:
+	for sibling in trade_offer_targets.get_children():
+		if sibling is Button:
+			var tid := int(sibling.get_meta("target_id", 0))
+			_apply_selection_style(sibling, tid == _selected_trade_target_id)
+	for sibling in trade_offer_cards.get_children():
+		if sibling is Button:
+			var cid := str(sibling.get_meta("card_id", ""))
+			_apply_selection_style(sibling, cid == _selected_trade_card_id)
+
+func _refresh_incoming_trade_selection() -> void:
+	for sibling in incoming_trade_cards.get_children():
+		if sibling is Button:
+			var cid := str(sibling.get_meta("card_id", ""))
+			_apply_selection_style(sibling, cid == _selected_incoming_card_id)
+
+func _on_trade_target_clicked(target_id: int) -> void:
+	_selected_trade_target_id = target_id
+	_refresh_trade_offer_selection()
+
+func _on_trade_offer_card_clicked(card_id: String) -> void:
+	_selected_trade_card_id = card_id
+	_refresh_trade_offer_selection()
+
+func _on_incoming_trade_card_clicked(card_id: String) -> void:
+	_selected_incoming_card_id = card_id
+	_refresh_incoming_trade_selection()
+
+func _on_trade_pressed() -> void:
+	var me := engine.find_player(MY_PLAYER_ID)
+	if me.is_empty():
+		return
+	_selected_trade_target_id = 0
+	_selected_trade_card_id = ""
+	_clear_children(trade_offer_targets)
+	_clear_children(trade_offer_cards)
+
+	var rejected: Array = engine.rejected_trades_this_turn.get(MY_PLAYER_ID, [])
+	for p in engine.players:
+		if p["id"] == MY_PLAYER_ID or p["finished_rank"] > 0 or p["id"] in rejected:
+			continue
+		var has_unlocked := false
+		for c in p["hand"]:
+			if not c.is_trade_locked:
+				has_unlocked = true
+				break
+		if not has_unlocked:
+			continue
+		var tbtn := Button.new()
+		tbtn.text = "%s (%d)" % [p["name"], p["hand"].size()]
+		tbtn.custom_minimum_size = Vector2(120, 38)
+		tbtn.focus_mode = Control.FOCUS_NONE
+		tbtn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var pid := int(p["id"])
+		tbtn.set_meta("target_id", pid)
+		if _selected_trade_target_id == 0:
+			_selected_trade_target_id = pid
+		tbtn.pressed.connect(_on_trade_target_clicked.bind(pid))
+		trade_offer_targets.add_child(tbtn)
+
+	for c in me["hand"]:
+		if c.is_trade_locked:
+			continue
+		if _selected_trade_card_id == "":
+			_selected_trade_card_id = c.id
+		trade_offer_cards.add_child(_build_trade_card_button(c, false))
+
+	if _selected_trade_card_id == "":
+		var empty_lbl := Label.new()
+		empty_lbl.text = "No unlocked cards available to trade."
+		trade_offer_cards.add_child(empty_lbl)
+
+	_refresh_trade_offer_selection()
+	trade_offer_panel.visible = true
+
+func _on_send_trade_offer_pressed() -> void:
+	trade_offer_panel.visible = false
+	if _selected_trade_target_id == 0 or _selected_trade_card_id == "":
+		status_label.text = "Select both an opponent and an unlocked card."
+		return
+	var res := engine.request_trade(MY_PLAYER_ID, _selected_trade_target_id, _selected_trade_card_id)
+	if not res.get("success", false):
+		status_label.text = str(res.get("reason", ""))
+
+func _on_cancel_trade_offer_pressed() -> void:
+	trade_offer_panel.visible = false
+
+func _show_incoming_trade_modal() -> void:
+	var from_id := int(engine.pending_trade.get("from_id", 0))
+	var sender := engine.find_player(from_id)
+	var me := engine.find_player(MY_PLAYER_ID)
+	incoming_trade_title.text = "%s offers a Blind Trade! Pick a card to swap:" % sender.get("name", "Opponent")
+	var prev_selected := _selected_incoming_card_id if incoming_trade_panel.visible else ""
+	_clear_children(incoming_trade_cards)
+	_selected_incoming_card_id = ""
+	for c in me["hand"]:
+		if c.is_trade_locked:
+			continue
+		if _selected_incoming_card_id == "" or c.id == prev_selected:
+			_selected_incoming_card_id = c.id
+		incoming_trade_cards.add_child(_build_trade_card_button(c, true))
+	_refresh_incoming_trade_selection()
+	incoming_trade_panel.visible = true
+
+func _on_accept_trade_pressed() -> void:
+	incoming_trade_panel.visible = false
+	if _selected_incoming_card_id != "":
+		engine.respond_trade(MY_PLAYER_ID, true, _selected_incoming_card_id)
+
+func _on_decline_trade_pressed() -> void:
+	incoming_trade_panel.visible = false
+	engine.respond_trade(MY_PLAYER_ID, false)
+
+func _on_back_pressed() -> void:
+	get_tree().change_scene_to_file("res://menu.tscn")

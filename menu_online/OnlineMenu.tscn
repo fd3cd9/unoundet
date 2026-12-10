@@ -5,64 +5,162 @@
 [node name="OnlineMenu" type="Node2D" unique_id=1427097038]
 script = ExtResource("1_hso4f")
 
-[node name="StartGame" type="Button" parent="." unique_id=377403840]
-offset_left = 58.0
-offset_top = 462.0
-offset_right = 202.0
-offset_bottom = 525.0
-text = "Start game"
+[node name="Root" type="Control" parent="." unique_id=601001]
+layout_mode = 3
+anchors_preset = 0
+offset_left = 24.0
+offset_top = 16.0
+offset_right = 1128.0
+offset_bottom = 632.0
 
-[node name="JoinGame" type="Button" parent="." unique_id=1925873268]
-offset_left = 504.0
-offset_top = 305.0
-offset_right = 686.0
-offset_bottom = 389.0
-text = "Join game"
+[node name="TopBar" type="HBoxContainer" parent="Root" unique_id=601002]
+layout_mode = 0
+offset_right = 1104.0
+offset_bottom = 48.0
+theme_override_constants/separation = 16
 
-[node name="HostGame" type="Button" parent="." unique_id=924180254]
-offset_left = 504.0
-offset_top = 184.0
-offset_right = 683.0
-offset_bottom = 268.0
-text = "Host game"
-
-[node name="Back" type="Button" parent="." unique_id=2138651491]
-offset_left = 20.0
-offset_top = 13.0
-offset_right = 166.0
-offset_bottom = 70.0
+[node name="Back" type="Button" parent="Root/TopBar" unique_id=2138651491]
+custom_minimum_size = Vector2(110, 44)
+layout_mode = 2
 text = "Back"
 
-[node name="CodeLine" type="LineEdit" parent="." unique_id=2116111570]
-offset_left = 706.0
-offset_top = 320.0
-offset_right = 847.0
-offset_bottom = 371.0
-placeholder_text = "Enter room code"
+[node name="NickLabel" type="Label" parent="Root/TopBar" unique_id=601020]
+layout_mode = 2
+text = "Nick:"
 
-[node name="ServerIp" type="LineEdit" parent="." unique_id=914741161]
-offset_left = 703.0
-offset_top = 197.0
-offset_right = 840.0
-offset_bottom = 248.0
+[node name="NicknameLine" type="LineEdit" parent="Root/TopBar" unique_id=1958185247]
+custom_minimum_size = Vector2(200, 44)
+layout_mode = 2
+placeholder_text = "Enter nickname"
+
+[node name="ServerUrlLabel" type="Label" parent="Root/TopBar" unique_id=601021]
+layout_mode = 2
+text = "Relay (ws://):"
+
+[node name="ServerUrlLine" type="LineEdit" parent="Root/TopBar" unique_id=601003]
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "ws://localhost:3000 or wss://your-relay.onrender.com"
+
+[node name="StatusLabel" type="Label" parent="Root" unique_id=601004]
+layout_mode = 0
+offset_top = 60.0
+offset_right = 1104.0
+offset_bottom = 92.0
+theme_override_font_sizes/font_size = 16
+text = "Create a room or join with a 4-letter room code."
+
+[node name="Columns" type="HBoxContainer" parent="Root" unique_id=601005]
+layout_mode = 0
+offset_top = 104.0
+offset_right = 1104.0
+offset_bottom = 590.0
+theme_override_constants/separation = 24
+
+[node name="LeftCol" type="VBoxContainer" parent="Root/Columns" unique_id=601006]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 14
+
+[node name="LeftTitle" type="Label" parent="Root/Columns/LeftCol" unique_id=601007]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Room Access"
+
+[node name="HostGame" type="Button" parent="Root/Columns/LeftCol" unique_id=924180254]
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+text = "Create Room"
+
+[node name="RoomCodeRow" type="HBoxContainer" parent="Root/Columns/LeftCol" unique_id=601008]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ServerIp" type="LineEdit" parent="Root/Columns/LeftCol/RoomCodeRow" unique_id=914741161]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
 placeholder_text = "Room code"
 editable = false
 
-[node name="ConnectedPlayers" type="Label" parent="." unique_id=1620759117]
-offset_left = 46.0
-offset_top = 211.0
-offset_right = 222.0
-offset_bottom = 436.0
-text = "Empty"
+[node name="CopyLinkBtn" type="Button" parent="Root/Columns/LeftCol/RoomCodeRow" unique_id=601009]
+custom_minimum_size = Vector2(120, 44)
+layout_mode = 2
+text = "Copy Link"
 
-[node name="NicknameLine" type="LineEdit" parent="." unique_id=1958185247]
-offset_left = 498.0
-offset_top = 53.0
-offset_right = 690.0
-offset_bottom = 104.0
-placeholder_text = "Enter nickname"
+[node name="Spacer" type="HSeparator" parent="Root/Columns/LeftCol" unique_id=601010]
+layout_mode = 2
 
-[connection signal="pressed" from="StartGame" to="." method="_on_start_game_pressed"]
-[connection signal="pressed" from="JoinGame" to="." method="_on_join_game_pressed"]
-[connection signal="pressed" from="HostGame" to="." method="_on_host_game_pressed"]
-[connection signal="pressed" from="Back" to="." method="_on_back_pressed"]
+[node name="CodeLine" type="LineEdit" parent="Root/Columns/LeftCol" unique_id=2116111570]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+placeholder_text = "Enter room code (e.g. ABCD)"
+
+[node name="JoinGame" type="Button" parent="Root/Columns/LeftCol" unique_id=1925873268]
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+text = "Join Room"
+
+[node name="CenterCol" type="VBoxContainer" parent="Root/Columns" unique_id=601011]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 14
+
+[node name="CenterTitle" type="Label" parent="Root/Columns/CenterCol" unique_id=601012]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Players in Room (max 4)"
+
+[node name="ConnectedPlayers" type="Label" parent="Root/Columns/CenterCol" unique_id=1620759117]
+custom_minimum_size = Vector2(0, 260)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "No players in room yet"
+
+[node name="StartGame" type="Button" parent="Root/Columns/CenterCol" unique_id=377403840]
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+text = "Start Match"
+
+[node name="RightCol" type="VBoxContainer" parent="Root/Columns" unique_id=601013]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 14
+
+[node name="RightTitle" type="Label" parent="Root/Columns/RightCol" unique_id=601014]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Room Rules"
+
+[node name="OpenMarketCheck" type="CheckBox" parent="Root/Columns/RightCol" unique_id=601015]
+layout_mode = 2
+button_pressed = true
+text = "Open Market (3 open cards)"
+
+[node name="InstantRefillCheck" type="CheckBox" parent="Root/Columns/RightCol" unique_id=601016]
+layout_mode = 2
+text = "Instant Market Refill on +2"
+
+[node name="BlindTradeCheck" type="CheckBox" parent="Root/Columns/RightCol" unique_id=601017]
+layout_mode = 2
+text = "Blind Trade with Trade Lock"
+
+[node name="StackingCheck" type="CheckBox" parent="Root/Columns/RightCol" unique_id=601018]
+layout_mode = 2
+text = "Stack +2 / +4 Penalties"
+
+[node name="ModifiersHint" type="Label" parent="Root/Columns/RightCol" unique_id=601019]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "Modular Rule Slots: 3 reserved for upcoming modifiers."
+autowrap_mode = 2
+
+[connection signal="pressed" from="Root/TopBar/Back" to="." method="_on_back_pressed"]
+[connection signal="pressed" from="Root/Columns/LeftCol/HostGame" to="." method="_on_host_game_pressed"]
+[connection signal="pressed" from="Root/Columns/LeftCol/RoomCodeRow/CopyLinkBtn" to="." method="_on_copy_link_pressed"]
+[connection signal="pressed" from="Root/Columns/LeftCol/JoinGame" to="." method="_on_join_game_pressed"]
+[connection signal="pressed" from="Root/Columns/CenterCol/StartGame" to="." method="_on_start_game_pressed"]
+[connection signal="toggled" from="Root/Columns/RightCol/OpenMarketCheck" to="." method="_on_setting_toggled"]
+[connection signal="toggled" from="Root/Columns/RightCol/InstantRefillCheck" to="." method="_on_setting_toggled"]
+[connection signal="toggled" from="Root/Columns/RightCol/BlindTradeCheck" to="." method="_on_setting_toggled"]
+[connection signal="toggled" from="Root/Columns/RightCol/StackingCheck" to="." method="_on_setting_toggled"]

@@ -3,44 +3,113 @@
 [ext_resource type="Script" uid="uid://b1ur2ukwdniti" path="res://menu.gd" id="1_lti8b"]
 
 [node name="Menu" type="Node2D" unique_id=932877915]
-position = Vector2(0, -3)
 script = ExtResource("1_lti8b")
 
 [node name="Buttom_manager" type="Control" parent="." unique_id=844596227]
 layout_mode = 3
 anchors_preset = 0
-offset_left = 2.0
-offset_top = 5.0
-offset_right = 42.0
-offset_bottom = 42.0
+offset_right = 1152.0
+offset_bottom = 648.0
+
+[node name="TitleLabel" type="Label" parent="Buttom_manager" unique_id=501001]
+layout_mode = 0
+offset_left = 376.0
+offset_top = 48.0
+offset_right = 776.0
+offset_bottom = 112.0
+theme_override_font_sizes/font_size = 44
+text = "Uno_Undete"
+horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="Play_online" type="Button" parent="Buttom_manager" unique_id=177026599]
-layout_mode = 1
-anchors_preset = -1
-anchor_right = 28.751001
-anchor_bottom = 17.361
-offset_left = 452.0
-offset_top = 104.0
-offset_right = -459.04004
-offset_bottom = -440.34302
+layout_mode = 0
+offset_left = 456.0
+offset_top = 150.0
+offset_right = 696.0
+offset_bottom = 240.0
+theme_override_font_sizes/font_size = 22
 text = "Play online"
 
 [node name="Play_offline" type="Button" parent="Buttom_manager" unique_id=1808355399]
 layout_mode = 0
 offset_left = 456.0
-offset_top = 227.0
+offset_top = 266.0
 offset_right = 696.0
-offset_bottom = 338.0
+offset_bottom = 356.0
+theme_override_font_sizes/font_size = 22
 text = "Play offline"
 
 [node name="Settings" type="Button" parent="Buttom_manager" unique_id=989994649]
 layout_mode = 0
-offset_left = 459.0
-offset_top = 363.0
-offset_right = 697.0
-offset_bottom = 473.0
-text = "Settings"
+offset_left = 456.0
+offset_top = 382.0
+offset_right = 696.0
+offset_bottom = 472.0
+theme_override_font_sizes/font_size = 22
+text = "Offline Rules"
+
+[node name="SettingsPanel" type="PanelContainer" parent="." unique_id=501002]
+visible = false
+offset_left = 356.0
+offset_top = 120.0
+offset_right = 796.0
+offset_bottom = 520.0
+
+[node name="Margin" type="MarginContainer" parent="SettingsPanel" unique_id=501003]
+layout_mode = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 20
+
+[node name="VBox" type="VBoxContainer" parent="SettingsPanel/Margin" unique_id=501004]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Header" type="Label" parent="SettingsPanel/Margin/VBox" unique_id=501005]
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "Offline Match Settings"
+horizontal_alignment = 1
+
+[node name="BotRow" type="HBoxContainer" parent="SettingsPanel/Margin/VBox" unique_id=501006]
+layout_mode = 2
+
+[node name="BotLabel" type="Label" parent="SettingsPanel/Margin/VBox/BotRow" unique_id=501007]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Bots count (1-3):"
+
+[node name="BotCountSpin" type="SpinBox" parent="SettingsPanel/Margin/VBox/BotRow" unique_id=501008]
+layout_mode = 2
+min_value = 1.0
+max_value = 3.0
+value = 1.0
+
+[node name="OpenMarketCheck" type="CheckBox" parent="SettingsPanel/Margin/VBox" unique_id=501009]
+layout_mode = 2
+button_pressed = true
+text = "Open Market (3 face-up cards)"
+
+[node name="InstantRefillCheck" type="CheckBox" parent="SettingsPanel/Margin/VBox" unique_id=501010]
+layout_mode = 2
+text = "Instant Market Refill on +2"
+
+[node name="BlindTradeCheck" type="CheckBox" parent="SettingsPanel/Margin/VBox" unique_id=501011]
+layout_mode = 2
+text = "Blind Trade with Trade Lock"
+
+[node name="StackingCheck" type="CheckBox" parent="SettingsPanel/Margin/VBox" unique_id=501012]
+layout_mode = 2
+text = "Stack +2 / +4 Penalties"
+
+[node name="CloseSettings" type="Button" parent="SettingsPanel/Margin/VBox" unique_id=501013]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 44)
+text = "Save & Close"
 
 [connection signal="pressed" from="Buttom_manager/Play_online" to="." method="_on_play_online_pressed"]
 [connection signal="pressed" from="Buttom_manager/Play_offline" to="." method="_on_play_offline_pressed"]
 [connection signal="pressed" from="Buttom_manager/Settings" to="." method="_on_settings_pressed"]
+[connection signal="pressed" from="SettingsPanel/Margin/VBox/CloseSettings" to="." method="_on_close_settings_pressed"]

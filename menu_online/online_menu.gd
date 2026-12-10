@@ -1,153 +1,226 @@
 extends Node2D
 
+@onready var nickname_input: LineEdit = $Root/TopBar/NicknameLine
+@onready var server_url_input: LineEdit = $Root/TopBar/ServerUrlLine
+@onready var status_label: Label = $Root/StatusLabel
 
-var players = {}  # id : nickname
-@onready var serverIp = $ServerIp
-@onready var startGame = $StartGame
-@onready var nickname_input = $NicknameLine
-@onready var players_label = $ConnectedPlayers
+@onready var host_btn: Button = $Root/Columns/LeftCol/HostGame
+@onready var room_code_output: LineEdit = $Root/Columns/LeftCol/RoomCodeRow/ServerIp
+@onready var copy_link_btn: Button = $Root/Columns/LeftCol/RoomCodeRow/CopyLinkBtn
+@onready var join_btn: Button = $Root/Columns/LeftCol/JoinGame
+@onready var join_code_input: LineEdit = $Root/Columns/LeftCol/CodeLine
 
+@onready var players_label: Label = $Root/Columns/CenterCol/ConnectedPlayers
+@onready var start_btn: Button = $Root/Columns/CenterCol/StartGame
 
+@onready var open_market_cb: CheckBox = $Root/Columns/RightCol/OpenMarketCheck
+@onready var instant_refill_cb: CheckBox = $Root/Columns/RightCol/InstantRefillCheck
+@onready var blind_trade_cb: CheckBox = $Root/Columns/RightCol/BlindTradeCheck
+@onready var stacking_cb: CheckBox = $Root/Columns/RightCol/StackingCheck
 
+var _pending_action: String = "" # "create" or "join"
+var _pending_join_code: String = ""
+var _syncing_settings_ui: bool = false
 
-func ip_to_base64(ip: String) -> String:
-	var parts = ip.split(".")
-	if parts.size() != 4:
-		return ""
-	var bytes = PackedByteArray()
-	for part in parts:
-		bytes.append(int(part))
-	return Marshalls.raw_to_base64(bytes)
-
-
-func base64_to_ip(code: String) -> String:
-	var bytes = Marshalls.base64_to_raw(code)
-	print(bytes)
-	if bytes.size() != 4:
-		return ""
-	var parts = []
-	for b in bytes:
-		parts.append(str(b))
-	return ".".join(parts)
-
-
-
-
-func _on_ip_received(result, response_code, headers, body):
-	if response_code != 200:
-		print("Ошибка получения IP")
-		return
-	var ip = body.get_string_from_utf8()
-	print("Публичный IP:", ip)
-	var code = ip_to_base64(ip)
-	serverIp.set_text(code)
-	print("Код:", code)
-
-
-func request_public_ip():
-	var http = HTTPRequest.new()
-	add_child(http)
-	http.request_completed.connect(_on_ip_received)
-	http.request("https://api.ipify.org")
-
-
-
-
-func check_start_available():
-	startGame.disabled = players.size() < 2
-
-
-func update_players_label():
-	var text = ""
-	for id in players:
-		text += players[id] + "\n"
-	players_label.text = text
-
-
-
-func _on_connected_to_server():
-	var nick = nickname_input.text.strip_edges()
-	rpc_id(1, "register_player", nick)  # 1 = сервер
-
-
-func _on_peer_connected(id):
-	if multiplayer.is_server():
-		print("Player connected: ", id)
-
-
-func _on_peer_disconnected(id):
-	players.erase(id)
-	update_players_label()
-	check_start_available()
-
-
-@rpc("any_peer")
-func register_player(nick):
-	var id = multiplayer.get_remote_sender_id()
-	players[id] = nick
-	update_players_label()
-	check_start_available()
-	# обновляем всех
-	rpc("sync_players", players)
-
-
-@rpc("authority")
-func sync_players(p):
-	players = p
-	update_players_label()
-	check_start_available()
-
-
-
-
-# Called when the node enters the scene tree for the first time.
 func _ready() -> void:
-	multiplayer.peer_connected.connect(_on_peer_connected)
-	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	multiplayer.connected_to_server.connect(_on_connected_to_server)
-	
-	startGame.disabled = true
-	
-	pass # Replace with function body.
+	Network.connected_to_server.connect(_on_connected_to_server)
+	Network.disconnected_from_server.connect(_on_disconnected_from_server)
+	Network.room_created.connect(_on_room_created)
+	Network.room_joined.connect(_on_room_joined)
+	Network.peers_updated.connect(_on_peers_updated)
+	Network.message_received.connect(_on_message_received)
+	Network.error_received.connect(_on_error_received)
 
+	nickname_input.text = Network.my_nickname
+	server_url_input.text = Network.server_url
+	nickname_input.text_changed.connect(_on_profile_inputs_changed)
+	server_url_input.text_changed.connect(_on_profile_inputs_changed)
+	nickname_input.focus_exited.connect(_save_profile_inputs)
+	server_url_input.focus_exited.connect(_save_profile_inputs)
+	copy_link_btn.disabled = true
+	start_btn.disabled = true
+	_refresh_settings_ui()
+	_refresh_players_ui()
 
-# Called every frame. 'delta' is the elapsed time since the previous frame.
-func _process(delta: float) -> void:
-	pass
+	if Network.initial_room_code_from_url != "":
+		join_code_input.text = Network.initial_room_code_from_url
+		Network.initial_room_code_from_url = ""
+		status_label.text = "Invite code detected: %s. Click Join to enter." % join_code_input.text
 
+func _exit_tree() -> void:
+	if Network.connected_to_server.is_connected(_on_connected_to_server):
+		Network.connected_to_server.disconnect(_on_connected_to_server)
+	if Network.disconnected_from_server.is_connected(_on_disconnected_from_server):
+		Network.disconnected_from_server.disconnect(_on_disconnected_from_server)
+	if Network.room_created.is_connected(_on_room_created):
+		Network.room_created.disconnect(_on_room_created)
+	if Network.room_joined.is_connected(_on_room_joined):
+		Network.room_joined.disconnect(_on_room_joined)
+	if Network.peers_updated.is_connected(_on_peers_updated):
+		Network.peers_updated.disconnect(_on_peers_updated)
+	if Network.message_received.is_connected(_on_message_received):
+		Network.message_received.disconnect(_on_message_received)
+	if Network.error_received.is_connected(_on_error_received):
+		Network.error_received.disconnect(_on_error_received)
 
+func _get_nickname() -> String:
+	var nick := nickname_input.text.strip_edges()
+	return nick if nick != "" else "Player"
 
+func _on_profile_inputs_changed(_new_text: String) -> void:
+	Network.my_nickname = _get_nickname()
+	var raw_url := server_url_input.text.strip_edges()
+	if raw_url != "":
+		Network.server_url = raw_url
+
+func _save_profile_inputs() -> void:
+	Network.my_nickname = _get_nickname()
+	var raw_url := server_url_input.text.strip_edges()
+	if raw_url != "":
+		Network.server_url = raw_url
+	Network.save_config()
+
+func _ensure_connected_and_run(action: String, code: String = "") -> void:
+	_pending_action = action
+	_pending_join_code = code
+	_save_profile_inputs()
+	var raw_url := server_url_input.text.strip_edges()
+	if raw_url == "":
+		_pending_action = ""
+		status_label.text = "Enter relay server URL first (e.g. ws://localhost:3000)."
+		return
+	var normalized_url := UnoNetworkRelay.normalize_server_url(raw_url)
+	if Network.connected and Network.connected_url == normalized_url:
+		_execute_pending_action()
+	else:
+		if normalized_url != raw_url:
+			status_label.text = "Connecting via WebSocket to %s (from '%s')..." % [normalized_url, raw_url]
+		else:
+			status_label.text = "Connecting to %s..." % normalized_url
+		Network.connect_to_relay(raw_url)
+
+func _execute_pending_action() -> void:
+	var act := _pending_action
+	_pending_action = ""
+	if act == "create":
+		status_label.text = "Creating room on %s..." % Network.connected_url
+		Network.create_room(_get_nickname())
+	elif act == "join":
+		status_label.text = "Joining room %s on %s..." % [_pending_join_code, Network.connected_url]
+		Network.join_room(_pending_join_code, _get_nickname())
+
+func _on_connected_to_server() -> void:
+	status_label.text = "Connected to %s" % Network.connected_url
+	if _pending_action != "":
+		_execute_pending_action()
+
+func _on_disconnected_from_server() -> void:
+	status_label.text = "Disconnected from relay server."
+	copy_link_btn.disabled = true
+	start_btn.disabled = true
+	_refresh_players_ui()
+
+func _on_room_created(code: String) -> void:
+	room_code_output.text = code
+	copy_link_btn.disabled = false
+	status_label.text = "Room %s created! Share code or link with friends." % code
+	_refresh_settings_ui()
+	_refresh_players_ui()
+
+func _on_room_joined(code: String) -> void:
+	room_code_output.text = code
+	copy_link_btn.disabled = false
+	status_label.text = "Joined room %s. Waiting for host to start..." % code
+	_refresh_settings_ui()
+	_refresh_players_ui()
+
+func _on_peers_updated(_peers: Array, _host_id: int) -> void:
+	_refresh_players_ui()
+	_refresh_settings_ui()
+	if Network.is_host() and Network.room_code != "":
+		Network.broadcast_action("room_settings", Network.room_settings.to_dict())
+
+func _on_error_received(err_msg: String) -> void:
+	status_label.text = "Error: %s" % err_msg
+
+func _on_message_received(data: Dictionary) -> void:
+	var action := str(data.get("action", ""))
+	var payload = data.get("payload", {})
+	if action == "room_settings" and typeof(payload) == TYPE_DICTIONARY:
+		Network.room_settings = RoomSettings.from_dict(payload)
+		_refresh_settings_ui()
+	elif action == "start_game":
+		if typeof(payload) == TYPE_DICTIONARY and payload.has("settings"):
+			Network.room_settings = RoomSettings.from_dict(payload["settings"])
+		if typeof(payload) == TYPE_DICTIONARY and payload.has("initial_state"):
+			Network.pending_game_state = payload["initial_state"]
+		Network.last_game_was_online = true
+		get_tree().change_scene_to_file("res://lobby_online/lobby_online.tscn")
+
+func _refresh_players_ui() -> void:
+	if Network.peers.is_empty():
+		players_label.text = "No players in room yet"
+		start_btn.disabled = true
+		return
+	var lines := []
+	for p in Network.peers:
+		var tag := " (Host)" if p["id"] == Network.host_id else ""
+		var you := " [You]" if p["id"] == Network.player_id else ""
+		lines.append("%s%s%s" % [p["name"], tag, you])
+	players_label.text = "\n".join(lines)
+	start_btn.disabled = not (Network.is_host() and Network.peers.size() >= 2)
+
+func _refresh_settings_ui() -> void:
+	_syncing_settings_ui = true
+	var rs := Network.room_settings
+	open_market_cb.button_pressed = rs.enable_open_market
+	instant_refill_cb.button_pressed = rs.instant_market_refill
+	blind_trade_cb.button_pressed = rs.enable_blind_trade
+	stacking_cb.button_pressed = rs.enable_stacking
+
+	var can_edit := (Network.room_code == "") or Network.is_host()
+	open_market_cb.disabled = not can_edit
+	instant_refill_cb.disabled = not can_edit
+	blind_trade_cb.disabled = not can_edit
+	stacking_cb.disabled = not can_edit
+	_syncing_settings_ui = false
+
+func _on_setting_toggled(_pressed: bool) -> void:
+	if _syncing_settings_ui:
+		return
+	var rs := Network.room_settings
+	rs.enable_open_market = open_market_cb.button_pressed
+	rs.instant_market_refill = instant_refill_cb.button_pressed
+	rs.enable_blind_trade = blind_trade_cb.button_pressed
+	rs.enable_stacking = stacking_cb.button_pressed
+	if Network.is_host() and Network.room_code != "":
+		Network.broadcast_action("room_settings", rs.to_dict())
 
 func _on_host_game_pressed() -> void:
-	Network.host_game()
-	request_public_ip()
-	
-	var id = multiplayer.get_unique_id()
-	var nick = nickname_input.text.strip_edges()
-	players[id] = nick
-	update_players_label()
-	
-	startGame.visible = true
-	check_start_available()
-	pass # Replace with function body.
-
+	_ensure_connected_and_run("create")
 
 func _on_join_game_pressed() -> void:
-	var ip = base64_to_ip($CodeLine.text)
-	Network.join_game(ip)
+	var code := join_code_input.text.strip_edges().to_upper()
+	if code == "":
+		status_label.text = "Enter a 4-character room code first."
+		return
+	_ensure_connected_and_run("join", code)
 
-
-
+func _on_copy_link_pressed() -> void:
+	var link := Network.get_invite_link()
+	if link != "":
+		DisplayServer.clipboard_set(link)
+		status_label.text = "Invite copied: %s" % link
 
 func _on_back_pressed() -> void:
+	_save_profile_inputs()
+	Network.leave_room()
 	get_tree().change_scene_to_file("res://menu.tscn")
-	pass # Replace with function body.
 
-
-@rpc("authority")
 func _on_start_game_pressed() -> void:
-	if players.size() < 2:
-		print("Not enough players!")
+	if not Network.is_host() or Network.peers.size() < 2:
+		status_label.text = "Need at least 2 players in the room to start."
 		return
-	rpc("start_game")
-	pass # Replace with function body.
+	Network.last_game_was_online = true
+	Network.broadcast_action("start_game", { "settings": Network.room_settings.to_dict() })
+	get_tree().change_scene_to_file("res://lobby_online/lobby_online.tscn")
