@@ -253,17 +253,58 @@ func _on_message_received(data: Dictionary) -> void:
 		get_tree().change_scene_to_file("res://lobby_online/lobby_online.tscn")
 
 func _refresh_players_ui() -> void:
+	for child in players_label.get_children():
+		players_label.remove_child(child)
+		child.queue_free()
+
 	if Network.peers.is_empty():
 		players_label.text = "No players in room yet"
 		start_btn.disabled = true
 		return
-	var lines: Array = []
+
+	players_label.text = ""
+	var vbox := VBoxContainer.new()
+	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vbox.add_theme_constant_override("separation", 8)
+	players_label.add_child(vbox)
+
 	for p in Network.peers:
-		var tag: String = " (Host)" if int(p["id"]) == Network.host_id else ""
-		var you: String = " [You]" if int(p["id"]) == Network.player_id else ""
+		var pid: int = int(p["id"])
+		var tag: String = " (Host)" if pid == Network.host_id else ""
+		var you: String = " [You]" if pid == Network.player_id else ""
 		var offline_tag: String = " [Offline]" if bool(p.get("disconnected", false)) else ""
-		lines.append("%s%s%s%s" % [p["name"], tag, you, offline_tag])
-	players_label.text = "\n".join(lines)
+
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+
+		var name_lbl := Label.new()
+		name_lbl.text = "%s%s%s%s" % [p["name"], tag, you, offline_tag]
+		name_lbl.add_theme_font_size_override("font_size", 18)
+		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(name_lbl)
+
+		var trophy_icon := StatBadgeIcon.new(StatBadgeIcon.BadgeType.TROPHY, Vector2(18, 18))
+		trophy_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(trophy_icon)
+
+		var wins_lbl := Label.new()
+		wins_lbl.text = str(Network.get_player_wins(pid))
+		wins_lbl.add_theme_font_size_override("font_size", 18)
+		wins_lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.25))
+		row.add_child(wins_lbl)
+
+		var cross_icon := StatBadgeIcon.new(StatBadgeIcon.BadgeType.LOSS_CROSS, Vector2(16, 16))
+		cross_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(cross_icon)
+
+		var losses_lbl := Label.new()
+		losses_lbl.text = str(Network.get_player_losses(pid))
+		losses_lbl.add_theme_font_size_override("font_size", 18)
+		losses_lbl.add_theme_color_override("font_color", Color(0.98, 0.35, 0.35))
+		row.add_child(losses_lbl)
+
+		vbox.add_child(row)
+
 	start_btn.disabled = not (Network.is_host() and Network.peers.size() >= 2)
 
 func _refresh_settings_ui() -> void:

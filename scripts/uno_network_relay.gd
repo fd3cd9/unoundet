@@ -44,6 +44,37 @@ var pending_game_state: Dictionary = {}
 var initial_room_code_from_url: String = ""
 var last_disconnect_reason: String = ""
 
+# Persistent online stats: player_id -> { "wins": int, "losses": int }
+var player_stats: Dictionary = {}
+
+func record_match_results(results: Array) -> void:
+	if results.is_empty():
+		return
+	var winner_id: int = int(results[0].get("id", 0))
+	for r in results:
+		var pid: int = int(r.get("id", 0))
+		if pid <= 0:
+			continue
+		if not player_stats.has(pid):
+			player_stats[pid] = { "wins": 0, "losses": 0 }
+		if pid == winner_id:
+			player_stats[pid]["wins"] += 1
+		else:
+			player_stats[pid]["losses"] += 1
+
+func get_player_wins(pid: int) -> int:
+	if not player_stats.has(pid):
+		return 0
+	return int(player_stats[pid].get("wins", 0))
+
+func get_player_losses(pid: int) -> int:
+	if not player_stats.has(pid):
+		return 0
+	return int(player_stats[pid].get("losses", 0))
+
+func get_player_stats_str(pid: int) -> String:
+	return " (W:%d / L:%d)" % [get_player_wins(pid), get_player_losses(pid)]
+
 var _ping_timer: float = 0.0
 var _silence_timer: float = 0.0
 
@@ -305,6 +336,7 @@ func leave_room() -> void:
 	room_code = ""
 	host_id = 0
 	peers.clear()
+	player_stats.clear()
 	clear_active_match()
 
 func send_packet(dict: Dictionary) -> void:

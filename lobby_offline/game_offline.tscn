@@ -14,6 +14,20 @@ bg_color = Color(0.11, 0.56, 0.25, 1)
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_7pyd7"]
 bg_color = Color(0.76, 0.62, 0.08, 1)
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_unobtn"]
+bg_color = Color(0.25, 0.22, 0.08, 0.95)
+border_color = Color(1.0, 0.85, 0.18, 1.0)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_transparent"]
+
 [node name="GameOffline" type="Node2D" unique_id=2098674966]
 script = ExtResource("1_5bf5x")
 
@@ -41,79 +55,12 @@ theme_override_font_sizes/font_size = 16
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="ColorPicker" type="GridContainer" parent="." unique_id=1157327691]
-visible = false
-z_index = 10
-offset_left = 700.0
-offset_top = 180.0
-offset_right = 920.0
-offset_bottom = 400.0
-theme_override_constants/h_separation = 10
-theme_override_constants/v_separation = 10
-columns = 2
-
-[node name="RedButton" type="Button" parent="ColorPicker" unique_id=1885915819]
-custom_minimum_size = Vector2(100, 100)
-layout_mode = 2
-theme_override_styles/normal = SubResource("StyleBoxFlat_5bf5x")
-text = "Red"
-
-[node name="BlueButton" type="Button" parent="ColorPicker" unique_id=1609632885]
-custom_minimum_size = Vector2(100, 100)
-layout_mode = 2
-theme_override_styles/normal = SubResource("StyleBoxFlat_ko501")
-text = "Blue"
-
-[node name="GreenButton" type="Button" parent="ColorPicker" unique_id=1917278567]
-custom_minimum_size = Vector2(100, 100)
-layout_mode = 2
-theme_override_styles/normal = SubResource("StyleBoxFlat_s0xst")
-text = "Green"
-
-[node name="YellowButton" type="Button" parent="ColorPicker" unique_id=1974649209]
-custom_minimum_size = Vector2(100, 100)
-layout_mode = 2
-theme_override_styles/normal = SubResource("StyleBoxFlat_7pyd7")
-text = "Yellow"
-
-[node name="Buttons" type="Control" parent="." unique_id=32001756]
-layout_mode = 3
-anchors_preset = 0
-offset_right = 40.0
-offset_bottom = 40.0
-
-[node name="PassButton" type="Button" parent="Buttons" unique_id=2093366629]
-visible = false
-layout_mode = 0
-offset_left = 1018.0
-offset_top = 340.0
-offset_right = 1122.0
-offset_bottom = 414.0
-text = "Pass"
-
-[node name="UnoButton" type="Button" parent="Buttons" unique_id=1613091334]
-visible = false
-layout_mode = 0
-offset_left = 900.0
-offset_top = 340.0
-offset_right = 1004.0
-offset_bottom = 414.0
-text = "Uno!"
-
-[node name="TradeButton" type="Button" parent="Buttons" unique_id=701004]
-visible = false
-layout_mode = 0
-offset_left = 782.0
-offset_top = 340.0
-offset_right = 886.0
-offset_bottom = 414.0
-text = "Trade"
-
 [node name="Containers" type="Control" parent="." unique_id=64566513]
 layout_mode = 3
 anchors_preset = 0
 offset_right = 40.0
 offset_bottom = 40.0
+mouse_filter = 2
 
 [node name="ScrollHistory" type="ScrollContainer" parent="Containers" unique_id=1211514431]
 custom_minimum_size = Vector2(100, 110)
@@ -149,11 +96,82 @@ offset_bottom = 632.0
 layout_mode = 2
 theme_override_constants/separation = 10
 
+[node name="Buttons" type="Control" parent="." unique_id=32001756]
+layout_mode = 3
+anchors_preset = 0
+offset_right = 40.0
+offset_bottom = 40.0
+mouse_filter = 2
+
+[node name="PassButton" type="Button" parent="Buttons" unique_id=2093366629]
+visible = false
+layout_mode = 0
+offset_left = 1018.0
+offset_top = 376.0
+offset_right = 1122.0
+offset_bottom = 436.0
+text = "Pass"
+
+[node name="UnoButton" type="Button" parent="Buttons" unique_id=1613091334]
+visible = false
+layout_mode = 0
+offset_left = 900.0
+offset_top = 376.0
+offset_right = 1004.0
+offset_bottom = 436.0
+theme_override_styles/normal = SubResource("StyleBoxFlat_unobtn")
+text = "Uno!"
+
+[node name="TradeButton" type="Button" parent="Buttons" unique_id=701004]
+visible = false
+layout_mode = 0
+offset_left = 782.0
+offset_top = 376.0
+offset_right = 886.0
+offset_bottom = 436.0
+text = "Trade"
+
 [node name="CurrentCard" type="Panel" parent="." unique_id=1309602273]
 offset_left = 480.0
 offset_top = 150.0
 offset_right = 668.0
 offset_bottom = 410.0
+theme_override_styles/panel = SubResource("StyleBoxEmpty_transparent")
+
+[node name="ColorPicker" type="GridContainer" parent="." unique_id=1157327691]
+visible = false
+z_index = 20
+offset_left = 700.0
+offset_top = 150.0
+offset_right = 920.0
+offset_bottom = 370.0
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 10
+columns = 2
+
+[node name="RedButton" type="Button" parent="ColorPicker" unique_id=1885915819]
+custom_minimum_size = Vector2(100, 100)
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_5bf5x")
+text = "Red"
+
+[node name="BlueButton" type="Button" parent="ColorPicker" unique_id=1609632885]
+custom_minimum_size = Vector2(100, 100)
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_ko501")
+text = "Blue"
+
+[node name="GreenButton" type="Button" parent="ColorPicker" unique_id=1917278567]
+custom_minimum_size = Vector2(100, 100)
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_s0xst")
+text = "Green"
+
+[node name="YellowButton" type="Button" parent="ColorPicker" unique_id=1974649209]
+custom_minimum_size = Vector2(100, 100)
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_7pyd7")
+text = "Yellow"
 
 [node name="Turn" type="Panel" parent="." unique_id=535024115]
 offset_left = 260.0

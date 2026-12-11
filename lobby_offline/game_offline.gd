@@ -8,6 +8,7 @@ const MY_PLAYER_ID := 1
 @onready var scroll_history: ScrollContainer = $Containers/ScrollHistory
 @onready var history_container: HBoxContainer = $Containers/ScrollHistory/HistoryContainer
 @onready var current_card_panel: Panel = $CurrentCard
+@onready var turn_panel: Panel = $Turn
 @onready var turn_label: Label = $Turn/Turn_is
 @onready var status_label: Label = $StatusLabel
 
@@ -31,6 +32,8 @@ var _selected_trade_target_id: int = 0
 var _selected_trade_card_id: String = ""
 var _selected_incoming_card_id: String = ""
 var _bot_busy: bool = false
+var _direction_indicator: DirectionIndicator = null
+var _last_played_card_id: String = ""
 
 func _ready() -> void:
 	$ColorPicker/RedButton.pressed.connect(func(): _on_color_chosen(1))
@@ -43,8 +46,20 @@ func _ready() -> void:
 	back_button.pressed.connect(_on_back_pressed)
 
 	color_picker.visible = false
+	color_picker.z_index = 20
 	trade_offer_panel.visible = false
 	incoming_trade_panel.visible = false
+	current_card_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+
+	# Rotating Direction Flow Indicator around central card (like pizz.uno)
+	_direction_indicator = DirectionIndicator.new()
+	_direction_indicator.name = "DirectionIndicator"
+	_direction_indicator.custom_minimum_size = Vector2(290, 290)
+	_direction_indicator.size = Vector2(290, 290)
+	_direction_indicator.position = Vector2(480.0 + (188.0 - 290.0) * 0.5, 150.0 + (260.0 - 290.0) * 0.5)
+	_direction_indicator.z_index = 0
+	add_child(_direction_indicator)
+	move_child(_direction_indicator, current_card_panel.get_index())
 
 	engine = GameEngine.new(Network.room_settings)
 	engine.state_changed.connect(_on_state_changed)
@@ -67,7 +82,7 @@ func _trigger_bot_if_needed() -> void:
 		return
 
 	if not engine.pending_trade.is_empty():
-		var target_id := int(engine.pending_trade.get("to_id", 0))
+		var target_id: int = int(engine.pending_trade.get("to_id", 0))
 		var target := engine.find_player(target_id)
 		if not target.is_empty() and target["is_bot"]:
 			_bot_busy = true
@@ -94,36 +109,7 @@ func _on_game_over(results: Array) -> void:
 		get_tree().change_scene_to_file("res://lobby_offline/game_end_offline.tscn")
 
 func _create_card_visual(card: Card, min_size: Vector2, font_sz: int) -> Control:
-	var card_node := ColorRect.new()
-	card_node.custom_minimum_size = min_size
-	match card.clr:
-		1: card_node.color = Color(0.75, 0.14, 0.14)
-		2: card_node.color = Color(0.14, 0.32, 0.78)
-		3: card_node.color = Color(0.11, 0.56, 0.25)
-		4: card_node.color = Color(0.76, 0.62, 0.08)
-		_: card_node.color = Color(0.18, 0.18, 0.22)
-
-	var label := Label.new()
-	var txt := ""
-	match card.weight:
-		0, 1, 2, 3, 4, 5, 6, 7, 8, 9:
-			txt = str(card.weight)
-		10: txt = "Reverse"
-		11: txt = "Block"
-		12: txt = "Wild"
-		13: txt = "+2"
-		14: txt = "+4"
-	if card.is_trade_locked:
-		txt += "\n[Lock]"
-	label.text = txt
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD
-	label.set_anchors_preset(Control.PRESET_FULL_RECT)
-	label.add_theme_font_size_override("font_size", font_sz)
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card_node.add_child(label)
-	return card_node
+	return CardVisualFactory.create_card_visual(card, min_size, font_sz)
 
 func _clear_children(node: Node) -> void:
 	for child in node.get_children():
@@ -134,43 +120,91 @@ func _refresh_ui() -> void:
 	if engine == null:
 		return
 
-	var cur := engine.get_current_player()
+	var cur: Dictionary = engine.get_current_player()
 	var my_turn: bool = (not cur.is_empty() and cur["id"] == MY_PLAYER_ID and not engine.is_game_over)
-	var me := engine.find_player(MY_PLAYER_ID)
+	var me: Dictionary = engine.find_player(MY_PLAYER_ID)
 
-	# Turn & status header
-	var dir_txt := "CW" if engine.direction == 1 else "CCW"
-	var pen_txt := ""
+	# Update rotating flow indicator
+	if _direction_indicator != null:
+		_direction_indicator.set_direction(engine.direction)
+
+	# Turn & status header (HTML5-safe ASCII + glowing yellow Turn panel)
+	var dir_txt: String = "CW >>" if engine.direction == 1 else "<< CCW"
+	var pen_txt: String = ""
 	if engine.pending_penalty_type == 13:
 		pen_txt = "\nPenalty: +%d (%d/%d)" % [engine.stacked_penalty_count, engine.plus_two_taken_this_penalty, engine.stacked_penalty_count]
 	elif engine.pending_penalty_type == 14:
 		pen_txt = "\nPenalty: +%d" % engine.stacked_penalty_count
-	turn_label.text = "%s\n(%s)%s" % [cur.get("name", "-"), dir_txt, pen_txt]
+
+	var turn_sb := StyleBoxFlat.new()
+	if my_turn:
+		turn_sb.bg_color = Color(0.24, 0.21, 0.08, 0.95)
+		turn_sb.border_color = Color(1.0, 0.85, 0.18, 1.0)
+		turn_sb.set_border_width_all(3)
+		turn_sb.set_corner_radius_all(8)
+		turn_label.text = ">> YOUR TURN! <<\n(%s)%s" % [dir_txt, pen_txt]
+		turn_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.2))
+	else:
+		turn_sb.bg_color = Color(0.12, 0.14, 0.18, 0.85)
+		turn_sb.border_color = Color(0.25, 0.28, 0.35, 0.7)
+		turn_sb.set_border_width_all(1)
+		turn_sb.set_corner_radius_all(8)
+		turn_label.text = "%s\n(%s)%s" % [cur.get("name", "-"), dir_txt, pen_txt]
+		turn_label.add_theme_color_override("font_color", Color.WHITE)
+	turn_panel.add_theme_stylebox_override("panel", turn_sb)
 	status_label.text = engine.last_event_text
 
-	# Opponents
+	# Opponents with active glowing border
 	_clear_children(opponents_box)
 	for p in engine.players:
 		if p["id"] == MY_PLAYER_ID:
 			continue
+		var is_turn: bool = (not cur.is_empty() and cur["id"] == p["id"])
 		var panel := PanelContainer.new()
 		panel.custom_minimum_size = Vector2(180, 72)
+
+		var sb := StyleBoxFlat.new()
+		if is_turn:
+			sb.bg_color = Color(0.24, 0.21, 0.08, 0.95)
+			sb.border_color = Color(1.0, 0.85, 0.18, 1.0)
+			sb.set_border_width_all(3)
+			sb.set_corner_radius_all(8)
+		else:
+			sb.bg_color = Color(0.12, 0.14, 0.18, 0.85)
+			sb.border_color = Color(0.25, 0.28, 0.35, 0.7)
+			sb.set_border_width_all(1)
+			sb.set_corner_radius_all(8)
+		panel.add_theme_stylebox_override("panel", sb)
+
 		var lbl := Label.new()
-		var rank_str := " (#%d)" % p["finished_rank"] if p["finished_rank"] > 0 else ""
-		var active_str := " [TURN]" if (not cur.is_empty() and cur["id"] == p["id"]) else ""
-		var uno_str := " UNO!" if (p["hand"].size() == 1 and p["finished_rank"] == 0) else ""
+		var rank_str: String = " (#%d)" % p["finished_rank"] if p["finished_rank"] > 0 else ""
+		var active_str: String = " [TURN]" if is_turn else ""
+		var uno_str: String = " UNO!" if (p["hand"].size() == 1 and p["finished_rank"] == 0) else ""
 		lbl.text = "%s%s%s\nCards: %d%s" % [p["name"], active_str, rank_str, p["hand"].size(), uno_str]
+		if is_turn:
+			lbl.add_theme_color_override("font_color", Color(1.0, 0.95, 0.6))
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		panel.add_child(lbl)
 		opponents_box.add_child(panel)
 
-	# Current card
+	# Current card with physical slam/bounce animation when changed
 	_clear_children(current_card_panel)
 	if engine.current_card != null:
+		var is_new: bool = (engine.current_card.id != _last_played_card_id)
+		_last_played_card_id = engine.current_card.id
 		var cc := _create_card_visual(engine.current_card, Vector2(170, 240), 30)
 		cc.set_anchors_preset(Control.PRESET_FULL_RECT)
 		current_card_panel.add_child(cc)
+		if is_new:
+			cc.pivot_offset = Vector2(85, 120)
+			cc.scale = Vector2(1.28, 1.28)
+			cc.rotation = randf_range(-0.1, 0.1)
+			cc.modulate = Color(1.3, 1.3, 1.3, 0.75)
+			var tw := create_tween()
+			tw.tween_property(cc, "scale", Vector2(1.0, 1.0), 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.parallel().tween_property(cc, "rotation", randf_range(-0.03, 0.03), 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			tw.parallel().tween_property(cc, "modulate", Color(1.0, 1.0, 1.0, 1.0), 0.2)
 
 	# History (newest played card added on the left, pushing older cards to the right)
 	_clear_children(history_container)
@@ -188,6 +222,15 @@ func _refresh_ui() -> void:
 			var tc: Card = engine.table_cards[i]
 			var btn := Button.new()
 			btn.custom_minimum_size = Vector2(92, 112)
+			btn.flat = true
+			btn.focus_mode = Control.FOCUS_NONE
+			var sb_empty := StyleBoxEmpty.new()
+			btn.add_theme_stylebox_override("normal", sb_empty)
+			btn.add_theme_stylebox_override("hover", sb_empty)
+			btn.add_theme_stylebox_override("pressed", sb_empty)
+			btn.add_theme_stylebox_override("disabled", sb_empty)
+			btn.add_theme_stylebox_override("focus", sb_empty)
+			btn.add_theme_stylebox_override("hover_pressed", sb_empty)
 			var card_vis := _create_card_visual(tc, Vector2(80, 100), 18)
 			card_vis.set_anchors_preset(Control.PRESET_FULL_RECT)
 			card_vis.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -209,6 +252,15 @@ func _refresh_ui() -> void:
 		for c in me["hand"]:
 			var btn := Button.new()
 			btn.custom_minimum_size = Vector2(100, 156)
+			btn.flat = true
+			btn.focus_mode = Control.FOCUS_NONE
+			var sb_empty := StyleBoxEmpty.new()
+			btn.add_theme_stylebox_override("normal", sb_empty)
+			btn.add_theme_stylebox_override("hover", sb_empty)
+			btn.add_theme_stylebox_override("pressed", sb_empty)
+			btn.add_theme_stylebox_override("disabled", sb_empty)
+			btn.add_theme_stylebox_override("focus", sb_empty)
+			btn.add_theme_stylebox_override("hover_pressed", sb_empty)
 			var card_vis := _create_card_visual(c, Vector2(90, 144), 22)
 			card_vis.set_anchors_preset(Control.PRESET_FULL_RECT)
 			card_vis.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -392,7 +444,7 @@ func _on_cancel_trade_offer_pressed() -> void:
 	trade_offer_panel.visible = false
 
 func _show_incoming_trade_modal() -> void:
-	var from_id := int(engine.pending_trade.get("from_id", 0))
+	var from_id: int = int(engine.pending_trade.get("from_id", 0))
 	var sender := engine.find_player(from_id)
 	var me := engine.find_player(MY_PLAYER_ID)
 	incoming_trade_title.text = "%s offers a Blind Trade! Pick a card to swap:" % sender.get("name", "Opponent")

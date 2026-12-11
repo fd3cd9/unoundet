@@ -121,8 +121,11 @@ func draw_from_deck() -> Card:
 			played_cards.append(top_card)
 			deck.shuffle()
 		else:
-			return Card.new(randi() % 4 + 1, randi() % 10)
-	return deck.pop_back()
+			return Card.new(randi_range(1, 4), randi_range(0, 9))
+	var drawn: Card = deck.pop_back()
+	if drawn == null:
+		drawn = Card.new(randi_range(1, 4), randi_range(0, 9))
+	return drawn
 
 func deal_initial_hands() -> void:
 	for _i in range(7):
@@ -208,9 +211,9 @@ func can_play_card(player_id: int, card: Card) -> Dictionary:
 		return {"can": false, "reason": "Trade pending"}
 
 	if pending_penalty_type == 13:
-		if plus_two_taken_this_penalty == 0 and card.weight == 13:
+		if plus_two_taken_this_penalty == 0 and (card.weight == 13 or card.weight == 14):
 			return {"can": true, "reason": ""}
-		return {"can": false, "reason": "Must play +2 or take penalty"}
+		return {"can": false, "reason": "Must play +2 or +4 or take penalty"}
 
 	if pending_penalty_type == 14:
 		if plus_two_taken_this_penalty == 0 and card.weight == 14:
@@ -282,9 +285,11 @@ func play_card(player_id: int, card_id: String, chosen_color: int = 0) -> Dictio
 		pending_penalty_type = 14
 		stacked_penalty_count = (stacked_penalty_count + 4) if settings.enable_stacking else 4
 	elif card.weight == 10:
-		# Reverse flips direction when 3+ active players remain; in 1v1 acts like a regular card
+		# Reverse flips direction when 3+ active players remain; in 1v1 acts like Skip (Block)
 		if get_active_players().size() > 2:
 			direction *= -1
+		else:
+			step_count = 2
 	elif card.weight == 11:
 		step_count = 2
 
@@ -517,6 +522,10 @@ func cancel_pending_trade_for_player(player_id: int) -> bool:
 	var to_id: int = int(pending_trade.get("to_id", 0))
 	if from_id != player_id and to_id != player_id:
 		return false
+	if not rejected_trades_this_turn.has(from_id):
+		rejected_trades_this_turn[from_id] = []
+	if not rejected_trades_this_turn[from_id].has(to_id):
+		rejected_trades_this_turn[from_id].append(to_id)
 	pending_trade.clear()
 	_log_event("Trade cancelled (player unavailable)")
 	trade_resolved.emit(from_id, to_id, false)
