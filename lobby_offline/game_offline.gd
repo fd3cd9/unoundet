@@ -51,12 +51,12 @@ func _ready() -> void:
 	incoming_trade_panel.visible = false
 	current_card_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 
-	# Rotating Direction Flow Indicator around central card (like pizz.uno)
+	# Rotating Direction Flow Indicator around central card
 	_direction_indicator = DirectionIndicator.new()
 	_direction_indicator.name = "DirectionIndicator"
-	_direction_indicator.custom_minimum_size = Vector2(290, 290)
-	_direction_indicator.size = Vector2(290, 290)
-	_direction_indicator.position = Vector2(480.0 + (188.0 - 290.0) * 0.5, 150.0 + (260.0 - 290.0) * 0.5)
+	_direction_indicator.custom_minimum_size = Vector2(484, 484)
+	_direction_indicator.size = Vector2(484, 484)
+	_direction_indicator.position = Vector2(800.0 + (314.0 - 484.0) * 0.5, 250.0 + (434.0 - 484.0) * 0.5)
 	_direction_indicator.z_index = 0
 	add_child(_direction_indicator)
 	move_child(_direction_indicator, current_card_panel.get_index())
@@ -140,15 +140,15 @@ func _refresh_ui() -> void:
 	if my_turn:
 		turn_sb.bg_color = Color(0.24, 0.21, 0.08, 0.95)
 		turn_sb.border_color = Color(1.0, 0.85, 0.18, 1.0)
-		turn_sb.set_border_width_all(3)
-		turn_sb.set_corner_radius_all(8)
+		turn_sb.set_border_width_all(5)
+		turn_sb.set_corner_radius_all(12)
 		turn_label.text = ">> YOUR TURN! <<\n(%s)%s" % [dir_txt, pen_txt]
 		turn_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.2))
 	else:
 		turn_sb.bg_color = Color(0.12, 0.14, 0.18, 0.85)
 		turn_sb.border_color = Color(0.25, 0.28, 0.35, 0.7)
-		turn_sb.set_border_width_all(1)
-		turn_sb.set_corner_radius_all(8)
+		turn_sb.set_border_width_all(2)
+		turn_sb.set_corner_radius_all(12)
 		turn_label.text = "%s\n(%s)%s" % [cur.get("name", "-"), dir_txt, pen_txt]
 		turn_label.add_theme_color_override("font_color", Color.WHITE)
 	turn_panel.add_theme_stylebox_override("panel", turn_sb)
@@ -161,19 +161,19 @@ func _refresh_ui() -> void:
 			continue
 		var is_turn: bool = (not cur.is_empty() and cur["id"] == p["id"])
 		var panel := PanelContainer.new()
-		panel.custom_minimum_size = Vector2(180, 72)
+		panel.custom_minimum_size = Vector2(300, 120)
 
 		var sb := StyleBoxFlat.new()
 		if is_turn:
 			sb.bg_color = Color(0.24, 0.21, 0.08, 0.95)
 			sb.border_color = Color(1.0, 0.85, 0.18, 1.0)
-			sb.set_border_width_all(3)
-			sb.set_corner_radius_all(8)
+			sb.set_border_width_all(5)
+			sb.set_corner_radius_all(12)
 		else:
 			sb.bg_color = Color(0.12, 0.14, 0.18, 0.85)
 			sb.border_color = Color(0.25, 0.28, 0.35, 0.7)
-			sb.set_border_width_all(1)
-			sb.set_corner_radius_all(8)
+			sb.set_border_width_all(2)
+			sb.set_corner_radius_all(12)
 		panel.add_theme_stylebox_override("panel", sb)
 
 		var lbl := Label.new()
@@ -181,6 +181,7 @@ func _refresh_ui() -> void:
 		var active_str: String = " [TURN]" if is_turn else ""
 		var uno_str: String = " UNO!" if (p["hand"].size() == 1 and p["finished_rank"] == 0) else ""
 		lbl.text = "%s%s%s\nCards: %d%s" % [p["name"], active_str, rank_str, p["hand"].size(), uno_str]
+		lbl.add_theme_font_size_override("font_size", 24)
 		if is_turn:
 			lbl.add_theme_color_override("font_color", Color(1.0, 0.95, 0.6))
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -193,11 +194,11 @@ func _refresh_ui() -> void:
 	if engine.current_card != null:
 		var is_new: bool = (engine.current_card.id != _last_played_card_id)
 		_last_played_card_id = engine.current_card.id
-		var cc := _create_card_visual(engine.current_card, Vector2(170, 240), 30)
+		var cc := _create_card_visual(engine.current_card, Vector2(284, 400), 50)
 		cc.set_anchors_preset(Control.PRESET_FULL_RECT)
 		current_card_panel.add_child(cc)
 		if is_new:
-			cc.pivot_offset = Vector2(85, 120)
+			cc.pivot_offset = Vector2(142, 200)
 			cc.scale = Vector2(1.28, 1.28)
 			cc.rotation = randf_range(-0.1, 0.1)
 			cc.modulate = Color(1.3, 1.3, 1.3, 0.75)
@@ -211,7 +212,7 @@ func _refresh_ui() -> void:
 	var hist_end: int = engine.played_cards.size() - 2
 	var hist_start: int = maxi(0, engine.played_cards.size() - 11)
 	for i in range(hist_end, hist_start - 1, -1):
-		var hc := _create_card_visual(engine.played_cards[i], Vector2(60, 96), 14)
+		var hc := _create_card_visual(engine.played_cards[i], Vector2(100, 160), 24)
 		history_container.add_child(hc)
 	scroll_history.scroll_horizontal = 0
 
@@ -221,7 +222,7 @@ func _refresh_ui() -> void:
 		for i in range(engine.table_cards.size()):
 			var tc: Card = engine.table_cards[i]
 			var btn := Button.new()
-			btn.custom_minimum_size = Vector2(92, 112)
+			btn.custom_minimum_size = Vector2(154, 186)
 			btn.flat = true
 			btn.focus_mode = Control.FOCUS_NONE
 			var sb_empty := StyleBoxEmpty.new()
@@ -231,7 +232,7 @@ func _refresh_ui() -> void:
 			btn.add_theme_stylebox_override("disabled", sb_empty)
 			btn.add_theme_stylebox_override("focus", sb_empty)
 			btn.add_theme_stylebox_override("hover_pressed", sb_empty)
-			var card_vis := _create_card_visual(tc, Vector2(80, 100), 18)
+			var card_vis := _create_card_visual(tc, Vector2(134, 166), 30)
 			card_vis.set_anchors_preset(Control.PRESET_FULL_RECT)
 			card_vis.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			btn.add_child(card_vis)
@@ -240,7 +241,8 @@ func _refresh_ui() -> void:
 			table_container.add_child(btn)
 	else:
 		var deck_btn := Button.new()
-		deck_btn.custom_minimum_size = Vector2(96, 130)
+		deck_btn.custom_minimum_size = Vector2(160, 216)
+		deck_btn.add_theme_font_size_override("font_size", 26)
 		deck_btn.text = "Draw\nDeck"
 		deck_btn.disabled = not (my_turn and engine.pending_trade.is_empty() and (engine.taken_from_table_this_turn == null or engine.pending_penalty_type != 0))
 		deck_btn.pressed.connect(_on_market_clicked.bind(0))
@@ -251,7 +253,7 @@ func _refresh_ui() -> void:
 	if not me.is_empty():
 		for c in me["hand"]:
 			var btn := Button.new()
-			btn.custom_minimum_size = Vector2(100, 156)
+			btn.custom_minimum_size = Vector2(166, 260)
 			btn.flat = true
 			btn.focus_mode = Control.FOCUS_NONE
 			var sb_empty := StyleBoxEmpty.new()
@@ -261,7 +263,7 @@ func _refresh_ui() -> void:
 			btn.add_theme_stylebox_override("disabled", sb_empty)
 			btn.add_theme_stylebox_override("focus", sb_empty)
 			btn.add_theme_stylebox_override("hover_pressed", sb_empty)
-			var card_vis := _create_card_visual(c, Vector2(90, 144), 22)
+			var card_vis := _create_card_visual(c, Vector2(150, 240), 36)
 			card_vis.set_anchors_preset(Control.PRESET_FULL_RECT)
 			card_vis.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			btn.add_child(card_vis)
@@ -324,18 +326,18 @@ func _on_uno_pressed() -> void:
 
 func _build_trade_card_button(c: Card, is_incoming: bool) -> Button:
 	var cbtn := Button.new()
-	cbtn.custom_minimum_size = Vector2(88, 126)
+	cbtn.custom_minimum_size = Vector2(146, 210)
 	cbtn.focus_mode = Control.FOCUS_NONE
 	cbtn.mouse_filter = Control.MOUSE_FILTER_STOP
 	cbtn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	cbtn.set_meta("card_id", c.id)
 
-	var cv := _create_card_visual(c, Vector2(76, 114), 16)
+	var cv := _create_card_visual(c, Vector2(126, 190), 26)
 	cv.set_anchors_preset(Control.PRESET_FULL_RECT)
-	cv.offset_left = 6
-	cv.offset_top = 6
-	cv.offset_right = -6
-	cv.offset_bottom = -6
+	cv.offset_left = 10
+	cv.offset_top = 10
+	cv.offset_right = -10
+	cv.offset_bottom = -10
 	cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cbtn.add_child(cv)
 
@@ -349,8 +351,8 @@ func _apply_selection_style(btn: Button, selected: bool) -> void:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.95, 0.78, 0.12, 1.0) if selected else Color(0.18, 0.2, 0.25, 1.0)
 	sb.border_color = Color(1.0, 0.92, 0.35, 1.0) if selected else Color(0.35, 0.38, 0.45, 1.0)
-	sb.set_border_width_all(3 if selected else 1)
-	sb.set_corner_radius_all(6)
+	sb.set_border_width_all(5 if selected else 2)
+	sb.set_corner_radius_all(10)
 	btn.add_theme_stylebox_override("normal", sb)
 	btn.add_theme_stylebox_override("hover", sb)
 	btn.add_theme_stylebox_override("pressed", sb)
@@ -393,23 +395,16 @@ func _on_trade_pressed() -> void:
 	_clear_children(trade_offer_targets)
 	_clear_children(trade_offer_cards)
 
-	var rejected: Array = engine.rejected_trades_this_turn.get(MY_PLAYER_ID, [])
 	for p in engine.players:
-		if p["id"] == MY_PLAYER_ID or p["finished_rank"] > 0 or p["id"] in rejected:
-			continue
-		var has_unlocked := false
-		for c in p["hand"]:
-			if not c.is_trade_locked:
-				has_unlocked = true
-				break
-		if not has_unlocked:
+		var pid: int = int(p["id"])
+		if not engine.can_offer_trade_to(MY_PLAYER_ID, pid):
 			continue
 		var tbtn := Button.new()
 		tbtn.text = "%s (%d)" % [p["name"], p["hand"].size()]
-		tbtn.custom_minimum_size = Vector2(120, 38)
+		tbtn.custom_minimum_size = Vector2(200, 64)
+		tbtn.add_theme_font_size_override("font_size", 24)
 		tbtn.focus_mode = Control.FOCUS_NONE
 		tbtn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		var pid := int(p["id"])
 		tbtn.set_meta("target_id", pid)
 		if _selected_trade_target_id == 0:
 			_selected_trade_target_id = pid

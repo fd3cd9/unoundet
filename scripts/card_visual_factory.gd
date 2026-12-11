@@ -88,30 +88,40 @@ static func create_card_visual(card: Card, min_size: Vector2, font_sz: int) -> C
 		var rev_rect := TextureRect.new()
 		rev_rect.texture = tex_icon_reverse
 		rev_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		rev_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		var icon_sz: float = minf(min_size.x * 0.82, min_size.y * 0.72)
-		rev_rect.custom_minimum_size = Vector2(icon_sz, icon_sz)
-		rev_rect.set_anchors_preset(Control.PRESET_CENTER)
-		rev_rect.offset_left = -icon_sz * 0.5
-		rev_rect.offset_top = -icon_sz * 0.5
-		rev_rect.offset_right = icon_sz * 0.5
-		rev_rect.offset_bottom = icon_sz * 0.5
 		rev_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var rsz: Vector2 = tex_icon_reverse.get_size()
+		if rsz.x > 0.0 and rsz.y > rsz.x * 1.15:
+			rev_rect.stretch_mode = TextureRect.STRETCH_SCALE
+			rev_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+		else:
+			rev_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			rev_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+			var pad_x: float = min_size.x * 0.04
+			var pad_y: float = min_size.y * 0.06
+			rev_rect.offset_left = pad_x
+			rev_rect.offset_top = pad_y
+			rev_rect.offset_right = -pad_x
+			rev_rect.offset_bottom = -pad_y
 		root.add_child(rev_rect)
 		icon_placed = true
 	elif card.weight == 11 and tex_icon_block != null:
 		var blk_rect := TextureRect.new()
 		blk_rect.texture = tex_icon_block
 		blk_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		blk_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		var icon_sz: float = minf(min_size.x * 0.82, min_size.y * 0.72)
-		blk_rect.custom_minimum_size = Vector2(icon_sz, icon_sz)
-		blk_rect.set_anchors_preset(Control.PRESET_CENTER)
-		blk_rect.offset_left = -icon_sz * 0.5
-		blk_rect.offset_top = -icon_sz * 0.5
-		blk_rect.offset_right = icon_sz * 0.5
-		blk_rect.offset_bottom = icon_sz * 0.5
 		blk_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var bsz: Vector2 = tex_icon_block.get_size()
+		if bsz.x > 0.0 and bsz.y > bsz.x * 1.15:
+			blk_rect.stretch_mode = TextureRect.STRETCH_SCALE
+			blk_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+		else:
+			blk_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			blk_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+			var pad_x: float = min_size.x * 0.04
+			var pad_y: float = min_size.y * 0.06
+			blk_rect.offset_left = pad_x
+			blk_rect.offset_top = pad_y
+			blk_rect.offset_right = -pad_x
+			blk_rect.offset_bottom = -pad_y
 		root.add_child(blk_rect)
 		icon_placed = true
 
@@ -141,33 +151,7 @@ static func create_card_visual(card: Card, min_size: Vector2, font_sz: int) -> C
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		root.add_child(label)
 
-	# 4. Corner Mini-Value Badges (top-left & bottom-right for realistic playing cards)
-	if card.weight >= 0 and card.weight <= 9 and min_size.x >= 70:
-		var corner_font_sz: int = maxi(11, int(font_sz * 0.45))
-
-		var tl := Label.new()
-		tl.text = str(card.weight)
-		tl.add_theme_font_size_override("font_size", corner_font_sz)
-		tl.add_theme_color_override("font_color", Color(1, 1, 1, 0.9))
-		tl.offset_left = 6.0
-		tl.offset_top = 4.0
-		tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		root.add_child(tl)
-
-		var br := Label.new()
-		br.text = str(card.weight)
-		br.add_theme_font_size_override("font_size", corner_font_sz)
-		br.add_theme_color_override("font_color", Color(1, 1, 1, 0.9))
-		br.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		br.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-		br.offset_left = -28.0
-		br.offset_top = -24.0
-		br.offset_right = -6.0
-		br.offset_bottom = -4.0
-		br.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		root.add_child(br)
-
-	# 5. Trade Lock Icon Badge
+	# 4. Trade Lock Icon Badge
 	if card.is_trade_locked:
 		if tex_icon_tradelock != null:
 			var lock_rect := TextureRect.new()
@@ -181,7 +165,7 @@ static func create_card_visual(card: Card, min_size: Vector2, font_sz: int) -> C
 				lock_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 			else:
 				lock_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-				var lock_sz: float = clampf(minf(min_size.x * 0.44, min_size.y * 0.26), 18.0, 56.0)
+				var lock_sz: float = clampf(minf(min_size.x * 0.44, min_size.y * 0.26), 18.0, 110.0)
 				var bottom_pad: float = maxf(4.0, min_size.y * 0.05)
 				lock_rect.custom_minimum_size = Vector2(lock_sz, lock_sz)
 				lock_rect.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)

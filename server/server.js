@@ -38,14 +38,28 @@ server.listen(PORT, HOST, () => {
     console.log(`UNO WebSocket Relay Server listening on ${HOST}:${PORT} | Game WebSocket URL: ws://localhost:${PORT}`);
 });
 
+function assignStatKey(room, sessionToken, browserToken, cleanName) {
+    const nameNorm = String(cleanName || 'Player').trim().toLowerCase() || 'player';
+    const baseKey = browserToken ? `bt:${browserToken}:${nameNorm}` : `st:${sessionToken}`;
+    for (const peer of room.peers.values()) {
+        if (peer.sessionToken !== sessionToken && peer.statKey === baseKey) {
+            return `st:${sessionToken}`;
+        }
+    }
+    return baseKey;
+}
+
 function serializePeers(room) {
     const list = [];
     for (const peer of room.peers.values()) {
+        const st = (room.stats && room.stats.get(peer.statKey)) || { wins: 0, losses: 0 };
         list.push({
             id: peer.id,
             name: peer.name,
             is_host: peer.id === room.hostId,
             disconnected: Boolean(peer.disconnected),
+            wins: Number(st.wins || 0),
+            losses: Number(st.losses || 0),
         });
     }
     return list;
@@ -59,6 +73,94 @@ function findPeerBySessionToken(room, sessionToken) {
         }
     }
     return null;
+}
+
+function findDisconnectedRejoinPeer(room, browserToken, cleanName) {
+    const disc = [];
+    for (const peer of room.peers.values()) {
+        if (peer.disconnected) {
+            disc.push(peer);
+        }
+    }
+    if (disc.length === 0) return null;
+
+    const nameNorm = String(cleanName || '').trim().toLowerCase();
+    if (browserToken) {
+        const exactBoth = disc.find(
+            (p) => p.browserToken && p.browserToken === browserToken && p.name.trim().toLowerCase() === nameNorm
+        );
+        if (exactBoth) return exactBoth;
+
+        const byBrowser = disc.find((p) => p.browserToken && p.browserToken === browserToken);
+        if (byBrowser) return byBrowser;
+    }
+
+    if (nameNorm && nameNorm !== 'player') {
+        const byName = disc.filter((p) => p.name.trim().toLowerCase() === nameNorm);
+        if (byName.length === 1) return byName[0];
+    }
+
+    if (room.started && disc.length === 1) {
+        return disc[0];
+    }
+
+    return null;
+}
+
+function recordMatchResults(room, results) {
+    if (!room || room.matchSeq <= 0 || room.matchStatsRecorded) return false;
+    if (!Array.isArray(results) || results.length === 0) return false;
+
+    const firstId = Number(results[0] && results[0].id || 0);
+    const seen = new Set();
+    let updated = false;
+
+    for (const r of results) {
+        const pid = Number(r && r.id || 0);
+        if (!pid || seen.has(pid)) continue;
+        seen.add(pid);
+
+        const peer = room.peers.get(pid);
+        const statKey = (peer && peer.statKey) || (room.matchParticipants && room.matchParticipants.get(pid));
+        if (!statKey) continue;
+
+        const cur = room.stats.get(statKey) || { wins: 0, losses: 0 };
+        const rank = Number(r && r.rank || 0);
+        const isWin = (rank === 1) || (rank === 0 && pid === firstId);
+        if (isWin) {
+            cur.wins += 1;
+        } else {
+            cur.losses += 1;
+        }
+        room.stats.set(statKey, cur);
+        updated = true;
+    }
+
+    if (!updated) return false;
+
+    room.matchStatsRecorded = true;
+    broadcastToRoom(room, {
+        type: 'stats_updated',
+        hostId: room.hostId,
+        matchSeq: room.matchSeq,
+        peers: serializePeers(room),
+    });
+    return true;
+}
+
+function maybeRecordFromGameOverPayload(room, payload) {
+    if (!room || room.matchStatsRecorded || !payload || !payload.is_game_over) return;
+    const pList = Array.isArray(payload.players) ? payload.players : [];
+    if (pList.length === 0) return;
+    const ranked = pList
+        .filter((p) => Number(p && p.finished_rank || 0) > 0 && !p.is_bot)
+        .sort((a, b) => Number(a.finished_rank) - Number(b.finished_rank));
+    if (ranked.length === 0) return;
+    if (ranked.length < pList.filter((p) => !p.is_bot).length) return;
+    recordMatchResults(
+        room,
+        ranked.map((p) => ({ id: Number(p.id), rank: Number(p.finished_rank) }))
+    );
 }
 
 function pickNextHostId(room) {
@@ -180,7 +282,7 @@ function handleSocketDisconnect(ws) {
     }
 }
 
-function rebindPeerToRoom(room, peer, ws, rawName) {
+function rebindPeerToRoom(room, peer, ws, rawName, newSessionToken = '', newBrowserToken = '') {
     if (peer.disconnectTimer) {
         clearTimeout(peer.disconnectTimer);
         peer.disconnectTimer = null;
@@ -196,8 +298,20 @@ function rebindPeerToRoom(room, peer, ws, rawName) {
     const cleanName = String(rawName || peer.name).trim().slice(0, 24) || peer.name;
     peer.ws = ws;
     peer.name = cleanName;
+    if (newSessionToken) {
+        peer.sessionToken = newSessionToken;
+    }
+    if (newBrowserToken && !peer.browserToken) {
+        peer.browserToken = newBrowserToken;
+    }
     peer.disconnected = false;
     peer.disconnectedAt = 0;
+
+    // If current host is offline or missing, promote rejoining player so match never stalls
+    const currentHost = room.peers.get(room.hostId);
+    if (!currentHost || currentHost.disconnected || !currentHost.ws || currentHost.ws.readyState !== WebSocket.OPEN) {
+        room.hostId = peer.id;
+    }
 
     ws.roomCode = room.code;
     ws.playerId = peer.id;
@@ -291,6 +405,7 @@ wss.on('connection', (ws) => {
             const roomCode = generateRoomCode();
             const playerName = String(data.name || ws.playerName).trim().slice(0, 24) || ws.playerName;
             const sessionToken = String(data.sessionToken || '').trim().slice(0, 64) || String(ws.playerId);
+            const browserToken = String(data.browserToken || '').trim().slice(0, 64);
             ws.playerName = playerName;
             ws.roomCode = roomCode;
 
@@ -301,16 +416,24 @@ wss.on('connection', (ws) => {
                 lastActivityAt: Date.now(),
                 lastState: null,
                 lastMaskedStates: {},
-                peers: new Map([[ws.playerId, {
-                    ws,
-                    id: ws.playerId,
-                    name: playerName,
-                    sessionToken,
-                    disconnected: false,
-                    disconnectedAt: 0,
-                    disconnectTimer: null,
-                }]]),
+                stats: new Map(),
+                matchSeq: 0,
+                matchStatsRecorded: false,
+                matchParticipants: new Map(),
+                peers: new Map(),
             };
+            const statKey = assignStatKey(room, sessionToken, browserToken, playerName);
+            room.peers.set(ws.playerId, {
+                ws,
+                id: ws.playerId,
+                name: playerName,
+                sessionToken,
+                browserToken,
+                statKey,
+                disconnected: false,
+                disconnectedAt: 0,
+                disconnectTimer: null,
+            });
             rooms.set(roomCode, room);
 
             ws.send(JSON.stringify({
@@ -324,18 +447,23 @@ wss.on('connection', (ws) => {
         } else if (type === 'join_room') {
             const roomCode = String(data.roomCode || '').toUpperCase().trim();
             const sessionToken = String(data.sessionToken || '').trim().slice(0, 64);
+            const browserToken = String(data.browserToken || '').trim().slice(0, 64);
+            const playerName = String(data.name || ws.playerName).trim().slice(0, 24) || ws.playerName;
             const room = rooms.get(roomCode);
             if (!room) {
                 ws.send(JSON.stringify({ type: 'error', code: 'ROOM_NOT_FOUND', message: 'Room not found' }));
                 return;
             }
 
-            const existingPeer = findPeerBySessionToken(room, sessionToken);
+            let existingPeer = findPeerBySessionToken(room, sessionToken);
+            if (!existingPeer) {
+                existingPeer = findDisconnectedRejoinPeer(room, browserToken, playerName);
+            }
             if (existingPeer) {
                 if (ws.roomCode && ws.roomCode !== roomCode) {
                     leaveCurrentRoom(ws);
                 }
-                rebindPeerToRoom(room, existingPeer, ws, data.name);
+                rebindPeerToRoom(room, existingPeer, ws, playerName, sessionToken, browserToken);
                 return;
             }
 
@@ -349,15 +477,18 @@ wss.on('connection', (ws) => {
             }
 
             leaveCurrentRoom(ws);
-            const playerName = String(data.name || ws.playerName).trim().slice(0, 24) || ws.playerName;
             ws.playerName = playerName;
             ws.roomCode = roomCode;
             room.lastActivityAt = Date.now();
+            const finalSessionToken = sessionToken || String(ws.playerId);
+            const statKey = assignStatKey(room, finalSessionToken, browserToken, playerName);
             room.peers.set(ws.playerId, {
                 ws,
                 id: ws.playerId,
                 name: playerName,
-                sessionToken: sessionToken || String(ws.playerId),
+                sessionToken: finalSessionToken,
+                browserToken,
+                statKey,
                 disconnected: false,
                 disconnectedAt: 0,
                 disconnectTimer: null,
@@ -383,12 +514,17 @@ wss.on('connection', (ws) => {
         } else if (type === 'rejoin_room') {
             const roomCode = String(data.roomCode || '').toUpperCase().trim();
             const sessionToken = String(data.sessionToken || '').trim().slice(0, 64);
+            const browserToken = String(data.browserToken || '').trim().slice(0, 64);
+            const playerName = String(data.name || ws.playerName).trim().slice(0, 24) || ws.playerName;
             const room = rooms.get(roomCode);
             if (!room) {
                 ws.send(JSON.stringify({ type: 'error', code: 'ROOM_NOT_FOUND', message: 'Room no longer exists' }));
                 return;
             }
-            const peer = findPeerBySessionToken(room, sessionToken);
+            let peer = findPeerBySessionToken(room, sessionToken);
+            if (!peer) {
+                peer = findDisconnectedRejoinPeer(room, browserToken, playerName);
+            }
             if (!peer) {
                 ws.send(JSON.stringify({ type: 'error', code: 'REJOIN_FAILED', message: 'Player slot not found in room' }));
                 return;
@@ -396,9 +532,15 @@ wss.on('connection', (ws) => {
             if (ws.roomCode && ws.roomCode !== roomCode) {
                 leaveCurrentRoom(ws);
             }
-            rebindPeerToRoom(room, peer, ws, data.name);
+            rebindPeerToRoom(room, peer, ws, playerName, sessionToken, browserToken);
         } else if (type === 'leave_room') {
             leaveCurrentRoom(ws);
+        } else if (type === 'record_match_result') {
+            if (!ws.roomCode || !rooms.has(ws.roomCode)) return;
+            const room = rooms.get(ws.roomCode);
+            if (ws.playerId !== room.hostId) return; // Strict host-only match result recording
+            room.lastActivityAt = Date.now();
+            recordMatchResults(room, data.results);
         } else if (type === 'host_snapshot') {
             if (!ws.roomCode || !rooms.has(ws.roomCode)) return;
             const room = rooms.get(ws.roomCode);
@@ -406,6 +548,7 @@ wss.on('connection', (ws) => {
             room.lastActivityAt = Date.now();
             if (data.payload && typeof data.payload === 'object') {
                 if (data.payload.is_game_over) {
+                    maybeRecordFromGameOverPayload(room, data.payload);
                     room.lastState = null;
                     room.lastMaskedStates = {};
                     room.started = false;
@@ -429,6 +572,12 @@ wss.on('connection', (ws) => {
                     room.started = true;
                     room.lastState = null;
                     room.lastMaskedStates = {};
+                    room.matchSeq = (room.matchSeq || 0) + 1;
+                    room.matchStatsRecorded = false;
+                    room.matchParticipants = new Map();
+                    for (const p of room.peers.values()) {
+                        room.matchParticipants.set(p.id, p.statKey);
+                    }
                 } else if (action === 'return_to_lobby') {
                     room.started = false;
                     room.lastState = null;
@@ -437,11 +586,13 @@ wss.on('connection', (ws) => {
                     const tid = Number(data.target_id || 0);
                     if (tid > 0) {
                         if (data.payload.is_game_over) {
+                            maybeRecordFromGameOverPayload(room, data.payload);
                             delete room.lastMaskedStates[tid];
                         } else {
                             room.lastMaskedStates[tid] = data.payload;
                         }
                     } else if (data.payload.is_game_over) {
+                        maybeRecordFromGameOverPayload(room, data.payload);
                         room.lastState = null;
                         room.lastMaskedStates = {};
                         room.started = false;

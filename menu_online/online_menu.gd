@@ -48,13 +48,13 @@ func _ready() -> void:
 	if paste_server_btn == null and top_bar != null:
 		paste_server_btn = Button.new()
 		paste_server_btn.name = "PasteBtn"
-		paste_server_btn.custom_minimum_size = Vector2(84, 44)
+		paste_server_btn.custom_minimum_size = Vector2(140, 74)
 		paste_server_btn.text = "Paste"
 		top_bar.add_child(paste_server_btn)
 	if default_server_btn == null and top_bar != null:
 		default_server_btn = Button.new()
 		default_server_btn.name = "DefaultServerBtn"
-		default_server_btn.custom_minimum_size = Vector2(100, 44)
+		default_server_btn.custom_minimum_size = Vector2(166, 74)
 		default_server_btn.text = "Default"
 		top_bar.add_child(default_server_btn)
 
@@ -265,7 +265,7 @@ func _refresh_players_ui() -> void:
 	players_label.text = ""
 	var vbox := VBoxContainer.new()
 	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
-	vbox.add_theme_constant_override("separation", 8)
+	vbox.add_theme_constant_override("separation", 12)
 	players_label.add_child(vbox)
 
 	for p in Network.peers:
@@ -275,31 +275,31 @@ func _refresh_players_ui() -> void:
 		var offline_tag: String = " [Offline]" if bool(p.get("disconnected", false)) else ""
 
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
+		row.add_theme_constant_override("separation", 10)
 
 		var name_lbl := Label.new()
 		name_lbl.text = "%s%s%s%s" % [p["name"], tag, you, offline_tag]
-		name_lbl.add_theme_font_size_override("font_size", 18)
+		name_lbl.add_theme_font_size_override("font_size", 30)
 		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(name_lbl)
 
-		var trophy_icon := StatBadgeIcon.new(StatBadgeIcon.BadgeType.TROPHY, Vector2(18, 18))
+		var trophy_icon := StatBadgeIcon.new(StatBadgeIcon.BadgeType.TROPHY, Vector2(30, 30))
 		trophy_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(trophy_icon)
 
 		var wins_lbl := Label.new()
 		wins_lbl.text = str(Network.get_player_wins(pid))
-		wins_lbl.add_theme_font_size_override("font_size", 18)
+		wins_lbl.add_theme_font_size_override("font_size", 30)
 		wins_lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.25))
 		row.add_child(wins_lbl)
 
-		var cross_icon := StatBadgeIcon.new(StatBadgeIcon.BadgeType.LOSS_CROSS, Vector2(16, 16))
+		var cross_icon := StatBadgeIcon.new(StatBadgeIcon.BadgeType.LOSS_CROSS, Vector2(26, 26))
 		cross_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(cross_icon)
 
 		var losses_lbl := Label.new()
 		losses_lbl.text = str(Network.get_player_losses(pid))
-		losses_lbl.add_theme_font_size_override("font_size", 18)
+		losses_lbl.add_theme_font_size_override("font_size", 30)
 		losses_lbl.add_theme_color_override("font_color", Color(0.98, 0.35, 0.35))
 		row.add_child(losses_lbl)
 

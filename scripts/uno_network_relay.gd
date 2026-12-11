@@ -32,6 +32,7 @@ var server_url: String = DEFAULT_SERVER_URL
 
 # Reconnect / session state
 var session_token: String = ""
+var browser_token: String = ""
 var active_room_code: String = ""
 var active_match_started: bool = false
 
@@ -46,9 +47,10 @@ var last_disconnect_reason: String = ""
 
 # Persistent online stats: player_id -> { "wins": int, "losses": int }
 var player_stats: Dictionary = {}
+var _server_stats_received_for_match: bool = false
 
 func record_match_results(results: Array) -> void:
-	if results.is_empty():
+	if results.is_empty() or _server_stats_received_for_match:
 		return
 	var winner_id: int = int(results[0].get("id", 0))
 	for r in results:
@@ -61,6 +63,14 @@ func record_match_results(results: Array) -> void:
 			player_stats[pid]["wins"] += 1
 		else:
 			player_stats[pid]["losses"] += 1
+
+func send_match_results(results: Array) -> void:
+	if not connected or not is_host() or results.is_empty():
+		return
+	send_packet({
+		"type": "record_match_result",
+		"results": results
+	})
 
 func get_player_wins(pid: int) -> int:
 	if not player_stats.has(pid):
@@ -120,6 +130,13 @@ func _load_active_session() -> void:
 			JavaScriptBridge.eval("window.sessionStorage.setItem('uno_session_token', %s)" % JSON.stringify(web_tok), true)
 		session_token = web_tok
 
+		var web_btok_var: Variant = JavaScriptBridge.eval("window.localStorage.getItem('uno_browser_token') || ''", true)
+		var web_btok: String = str(web_btok_var).strip_edges() if typeof(web_btok_var) == TYPE_STRING else ""
+		if web_btok == "":
+			web_btok = _generate_session_token()
+			JavaScriptBridge.eval("window.localStorage.setItem('uno_browser_token', %s)" % JSON.stringify(web_btok), true)
+		browser_token = web_btok
+
 		var web_room_var: Variant = JavaScriptBridge.eval("window.sessionStorage.getItem('uno_active_room') || ''", true)
 		var web_room: String = str(web_room_var).strip_edges().to_upper() if typeof(web_room_var) == TYPE_STRING else ""
 		var web_started_var: Variant = JavaScriptBridge.eval("window.sessionStorage.getItem('uno_active_started') || ''", true)
@@ -130,6 +147,7 @@ func _load_active_session() -> void:
 		if session_token == "":
 			session_token = _generate_session_token()
 			save_config()
+		browser_token = session_token
 
 func _save_active_session_to_storage() -> void:
 	if OS.has_feature("web"):
@@ -287,6 +305,8 @@ func connect_to_relay(url: String = "") -> void:
 	player_id = 0
 	host_id = 0
 	peers.clear()
+	player_stats.clear()
+	_server_stats_received_for_match = false
 	pending_game_state.clear()
 	var err: Error = socket.connect_to_url(target_url)
 	if err != OK:
@@ -308,27 +328,29 @@ func disconnect_from_relay() -> void:
 	player_id = 0
 	host_id = 0
 	peers.clear()
+	player_stats.clear()
+	_server_stats_received_for_match = false
 	clear_active_match()
 
 func create_room(nickname: String = "") -> void:
 	if nickname.strip_edges() != "":
 		my_nickname = nickname.strip_edges()
 	save_config()
-	send_packet({ "type": "create_room", "name": my_nickname, "sessionToken": session_token })
+	send_packet({ "type": "create_room", "name": my_nickname, "sessionToken": session_token, "browserToken": browser_token })
 
 func join_room(code: String, nickname: String = "") -> void:
 	if nickname.strip_edges() != "":
 		my_nickname = nickname.strip_edges()
 	save_config()
 	var clean_code: String = code.strip_edges().to_upper()
-	send_packet({ "type": "join_room", "roomCode": clean_code, "name": my_nickname, "sessionToken": session_token })
+	send_packet({ "type": "join_room", "roomCode": clean_code, "name": my_nickname, "sessionToken": session_token, "browserToken": browser_token })
 
 func rejoin_room(code: String, nickname: String = "") -> void:
 	if nickname.strip_edges() != "":
 		my_nickname = nickname.strip_edges()
 	save_config()
 	var clean_code: String = code.strip_edges().to_upper()
-	send_packet({ "type": "rejoin_room", "roomCode": clean_code, "name": my_nickname, "sessionToken": session_token })
+	send_packet({ "type": "rejoin_room", "roomCode": clean_code, "name": my_nickname, "sessionToken": session_token, "browserToken": browser_token })
 
 func leave_room() -> void:
 	if connected:
@@ -337,6 +359,7 @@ func leave_room() -> void:
 	host_id = 0
 	peers.clear()
 	player_stats.clear()
+	_server_stats_received_for_match = false
 	clear_active_match()
 
 func send_packet(dict: Dictionary) -> void:
@@ -375,6 +398,7 @@ func broadcast_action(action_type: String, data: Dictionary = {}) -> void:
 	if action_type == "start_game":
 		pending_game_state.clear()
 		last_game_results.clear()
+		_server_stats_received_for_match = false
 		set_active_match(room_code, true)
 	elif action_type == "return_to_lobby":
 		clear_active_match()
@@ -444,11 +468,18 @@ func _parse_peers(raw_peers: Array) -> Array:
 	var parsed: Array = []
 	for p in raw_peers:
 		if typeof(p) == TYPE_DICTIONARY:
+			var pid: int = int(p.get("id", 0))
+			var wins_val: int = int(p.get("wins", get_player_wins(pid)))
+			var losses_val: int = int(p.get("losses", get_player_losses(pid)))
+			if p.has("wins") or p.has("losses"):
+				player_stats[pid] = { "wins": wins_val, "losses": losses_val }
 			parsed.append({
-				"id": int(p.get("id", 0)),
+				"id": pid,
 				"name": str(p.get("name", "Player")),
 				"is_host": bool(p.get("is_host", false)),
-				"disconnected": bool(p.get("disconnected", false))
+				"disconnected": bool(p.get("disconnected", false)),
+				"wins": wins_val,
+				"losses": losses_val
 			})
 	return parsed
 
@@ -461,6 +492,8 @@ func handle_incoming_packet(data: Dictionary) -> void:
 			room_code = str(data.get("roomCode", ""))
 			player_id = int(data.get("playerId", 0))
 			host_id = int(data.get("hostId", player_id))
+			player_stats.clear()
+			_server_stats_received_for_match = false
 			peers = _parse_peers(data.get("peers", []))
 			set_active_match(room_code, false)
 			room_created.emit(room_code)
@@ -469,6 +502,8 @@ func handle_incoming_packet(data: Dictionary) -> void:
 			room_code = str(data.get("roomCode", ""))
 			player_id = int(data.get("playerId", 0))
 			host_id = int(data.get("hostId", 0))
+			player_stats.clear()
+			_server_stats_received_for_match = false
 			peers = _parse_peers(data.get("peers", []))
 			set_active_match(room_code, false)
 			room_joined.emit(room_code)
@@ -478,6 +513,8 @@ func handle_incoming_packet(data: Dictionary) -> void:
 			player_id = int(data.get("playerId", 0))
 			host_id = int(data.get("hostId", 0))
 			var started: bool = bool(data.get("started", false))
+			player_stats.clear()
+			_server_stats_received_for_match = false
 			peers = _parse_peers(data.get("peers", []))
 			set_active_match(room_code, started)
 			pending_game_state.clear()
@@ -487,6 +524,15 @@ func handle_incoming_packet(data: Dictionary) -> void:
 				if not last_dict.is_empty() and not bool(last_dict.get("is_game_over", false)):
 					pending_game_state = last_dict
 			room_rejoined.emit(room_code, started)
+			peers_updated.emit(peers, host_id)
+		"stats_updated":
+			_server_stats_received_for_match = true
+			host_id = int(data.get("hostId", host_id))
+			peers = _parse_peers(data.get("peers", []))
+			peers_updated.emit(peers, host_id)
+		"peers_updated":
+			host_id = int(data.get("hostId", host_id))
+			peers = _parse_peers(data.get("peers", []))
 			peers_updated.emit(peers, host_id)
 		"player_joined":
 			var pid: int = int(data.get("playerId", 0))
@@ -539,6 +585,7 @@ func handle_incoming_packet(data: Dictionary) -> void:
 			if action == "start_game":
 				pending_game_state.clear()
 				last_game_results.clear()
+				_server_stats_received_for_match = false
 				set_active_match(room_code, true)
 			elif action == "return_to_lobby":
 				clear_active_match()

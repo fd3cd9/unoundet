@@ -2,74 +2,79 @@
 
 [ext_resource type="Script" uid="uid://b1ur2ukwdniti" path="res://menu.gd" id="1_lti8b"]
 
+[sub_resource type="Theme" id="Theme_ui"]
+default_font_size = 26
+
 [node name="Menu" type="Node2D" unique_id=932877915]
 script = ExtResource("1_lti8b")
 
 [node name="Buttom_manager" type="Control" parent="." unique_id=844596227]
 layout_mode = 3
 anchors_preset = 0
-offset_right = 1152.0
-offset_bottom = 648.0
+offset_right = 1920.0
+offset_bottom = 1080.0
+theme = SubResource("Theme_ui")
 
 [node name="TitleLabel" type="Label" parent="Buttom_manager" unique_id=501001]
 layout_mode = 0
-offset_left = 376.0
-offset_top = 48.0
-offset_right = 776.0
-offset_bottom = 112.0
-theme_override_font_sizes/font_size = 44
+offset_left = 627.0
+offset_top = 80.0
+offset_right = 1293.0
+offset_bottom = 187.0
+theme_override_font_sizes/font_size = 72
 text = "Uno_Undete"
 horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="Play_online" type="Button" parent="Buttom_manager" unique_id=177026599]
 layout_mode = 0
-offset_left = 456.0
-offset_top = 150.0
-offset_right = 696.0
-offset_bottom = 240.0
-theme_override_font_sizes/font_size = 22
+offset_left = 760.0
+offset_top = 250.0
+offset_right = 1160.0
+offset_bottom = 400.0
+theme_override_font_sizes/font_size = 36
 text = "Play online"
 
 [node name="Play_offline" type="Button" parent="Buttom_manager" unique_id=1808355399]
 layout_mode = 0
-offset_left = 456.0
-offset_top = 266.0
-offset_right = 696.0
-offset_bottom = 356.0
-theme_override_font_sizes/font_size = 22
+offset_left = 760.0
+offset_top = 443.0
+offset_right = 1160.0
+offset_bottom = 593.0
+theme_override_font_sizes/font_size = 36
 text = "Play offline"
 
 [node name="Settings" type="Button" parent="Buttom_manager" unique_id=989994649]
 layout_mode = 0
-offset_left = 456.0
-offset_top = 382.0
-offset_right = 696.0
-offset_bottom = 472.0
-theme_override_font_sizes/font_size = 22
+offset_left = 760.0
+offset_top = 637.0
+offset_right = 1160.0
+offset_bottom = 787.0
+theme_override_font_sizes/font_size = 36
 text = "Offline Rules"
 
 [node name="SettingsPanel" type="PanelContainer" parent="." unique_id=501002]
 visible = false
-offset_left = 356.0
-offset_top = 120.0
-offset_right = 796.0
-offset_bottom = 520.0
+offset_left = 560.0
+offset_top = 180.0
+offset_right = 1360.0
+offset_bottom = 880.0
+theme = SubResource("Theme_ui")
 
 [node name="Margin" type="MarginContainer" parent="SettingsPanel" unique_id=501003]
 layout_mode = 2
-theme_override_constants/margin_left = 24
-theme_override_constants/margin_top = 20
-theme_override_constants/margin_right = 24
-theme_override_constants/margin_bottom = 20
+theme_override_constants/margin_left = 40
+theme_override_constants/margin_top = 34
+theme_override_constants/margin_right = 40
+theme_override_constants/margin_bottom = 34
 
 [node name="VBox" type="VBoxContainer" parent="SettingsPanel/Margin" unique_id=501004]
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 22
 
 [node name="Header" type="Label" parent="SettingsPanel/Margin/VBox" unique_id=501005]
 layout_mode = 2
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 40
 text = "Offline Match Settings"
 horizontal_alignment = 1
 
@@ -106,7 +111,7 @@ text = "Sum +2 / +4 Penalties (transfer always on)"
 
 [node name="CloseSettings" type="Button" parent="SettingsPanel/Margin/VBox" unique_id=501013]
 layout_mode = 2
-custom_minimum_size = Vector2(0, 44)
+custom_minimum_size = Vector2(0, 74)
 text = "Save & Close"
 
 [connection signal="pressed" from="Buttom_manager/Play_online" to="." method="_on_play_online_pressed"]

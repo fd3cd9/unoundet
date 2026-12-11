@@ -26,6 +26,7 @@ var plus_two_taken_this_penalty: int = 0
 var taken_from_table_this_turn: Card = null
 var pending_trade: Dictionary = {} # { from_id, to_id, card_from_id, status }
 var rejected_trades_this_turn: Dictionary = {} # { from_id: [to_id] }
+var completed_trades_this_turn: Dictionary = {} # { from_id: [to_id] }
 
 var finished_players: Array = [] # Array of player_ids in finish order
 var is_game_over: bool = false
@@ -61,6 +62,7 @@ func setup_game(player_list: Array) -> void:
 	finished_players.clear()
 	pending_trade.clear()
 	rejected_trades_this_turn.clear()
+	completed_trades_this_turn.clear()
 	uno_called.clear()
 	_load_modifiers_from_settings()
 
@@ -285,11 +287,9 @@ func play_card(player_id: int, card_id: String, chosen_color: int = 0) -> Dictio
 		pending_penalty_type = 14
 		stacked_penalty_count = (stacked_penalty_count + 4) if settings.enable_stacking else 4
 	elif card.weight == 10:
-		# Reverse flips direction when 3+ active players remain; in 1v1 acts like Skip (Block)
+		# Reverse flips direction when 3+ active players remain; in 1v1 acts as a normal card (does not skip)
 		if get_active_players().size() > 2:
 			direction *= -1
-		else:
-			step_count = 2
 	elif card.weight == 11:
 		step_count = 2
 
@@ -450,9 +450,12 @@ func request_trade(from_id: int, to_id: int, card_id: String) -> Dictionary:
 	if not pending_trade.is_empty():
 		return {"success": false, "reason": "Trade already pending"}
 
-	var rejected_list = rejected_trades_this_turn.get(from_id, [])
+	var rejected_list: Array = rejected_trades_this_turn.get(from_id, [])
 	if to_id in rejected_list:
 		return {"success": false, "reason": "Target declined trade earlier this turn"}
+	var completed_list: Array = completed_trades_this_turn.get(from_id, [])
+	if to_id in completed_list:
+		return {"success": false, "reason": "Already traded with this player this turn"}
 
 	var sender = find_player(from_id)
 	var target = find_player(to_id)
@@ -492,6 +495,23 @@ func request_trade(from_id: int, to_id: int, card_id: String) -> Dictionary:
 	notify_state_changed()
 	return {"success": true}
 
+func can_offer_trade_to(from_id: int, to_id: int) -> bool:
+	if to_id == from_id:
+		return false
+	var target: Dictionary = find_player(to_id)
+	if target.is_empty() or int(target.get("finished_rank", 0)) > 0:
+		return false
+	var rejected: Array = rejected_trades_this_turn.get(from_id, [])
+	if to_id in rejected:
+		return false
+	var completed: Array = completed_trades_this_turn.get(from_id, [])
+	if to_id in completed:
+		return false
+	for c in target["hand"]:
+		if not c.is_trade_locked:
+			return true
+	return false
+
 func can_offer_any_trade(player_id: int) -> bool:
 	if not settings.enable_blind_trade or is_game_over:
 		return false
@@ -505,14 +525,10 @@ func can_offer_any_trade(player_id: int) -> bool:
 			break
 	if not me_has_unlocked:
 		return false
-	var rejected: Array = rejected_trades_this_turn.get(player_id, [])
 	for p in players:
 		var pid: int = int(p["id"])
-		if pid == player_id or int(p["finished_rank"]) > 0 or pid in rejected:
-			continue
-		for c in p["hand"]:
-			if not c.is_trade_locked:
-				return true
+		if can_offer_trade_to(player_id, pid):
+			return true
 	return false
 
 func cancel_pending_trade_for_player(player_id: int) -> bool:
@@ -578,6 +594,11 @@ func respond_trade(to_id: int, accept: bool, card_id: String = "") -> Dictionary
 
 	for mod in modifiers:
 		mod.on_trade_completed(self, from_id, to_id, card_from, card_to)
+
+	if not completed_trades_this_turn.has(from_id):
+		completed_trades_this_turn[from_id] = []
+	if not completed_trades_this_turn[from_id].has(to_id):
+		completed_trades_this_turn[from_id].append(to_id)
 
 	pending_trade.clear()
 	_log_event("%s and %s swapped a card" % [sender["name"], target["name"]])
@@ -669,6 +690,7 @@ func advance_turn(steps: int = 1) -> void:
 		for mod in modifiers:
 			mod.on_turn_end(self, current_p["id"])
 		rejected_trades_this_turn.erase(current_p["id"])
+		completed_trades_this_turn.erase(current_p["id"])
 		uno_called.erase(current_p["id"])
 
 	taken_from_table_this_turn = null
@@ -736,6 +758,10 @@ func get_state_dict() -> Dictionary:
 	for k in rejected_trades_this_turn:
 		rejected_out[str(k)] = rejected_trades_this_turn[k]
 
+	var completed_out: Dictionary = {}
+	for k in completed_trades_this_turn:
+		completed_out[str(k)] = completed_trades_this_turn[k]
+
 	var uno_out: Dictionary = {}
 	for k in uno_called:
 		uno_out[str(k)] = uno_called[k]
@@ -760,6 +786,7 @@ func get_state_dict() -> Dictionary:
 		"taken_from_table_this_turn": taken_from_table_this_turn.to_dict() if taken_from_table_this_turn != null else null,
 		"pending_trade": pending_trade,
 		"rejected_trades_this_turn": rejected_out,
+		"completed_trades_this_turn": completed_out,
 		"finished_players": finished_players,
 		"is_game_over": is_game_over,
 		"uno_called": uno_out,
@@ -803,6 +830,10 @@ func get_masked_state_for_player(target_player_id: int) -> Dictionary:
 	for k in rejected_trades_this_turn:
 		rejected_out[str(k)] = rejected_trades_this_turn[k]
 
+	var completed_out: Dictionary = {}
+	for k in completed_trades_this_turn:
+		completed_out[str(k)] = completed_trades_this_turn[k]
+
 	var uno_out: Dictionary = {}
 	for k in uno_called:
 		uno_out[str(k)] = uno_called[k]
@@ -839,6 +870,7 @@ func get_masked_state_for_player(target_player_id: int) -> Dictionary:
 		"taken_from_table_this_turn": masked_taken,
 		"pending_trade": masked_trade,
 		"rejected_trades_this_turn": rejected_out,
+		"completed_trades_this_turn": completed_out,
 		"finished_players": finished_players,
 		"is_game_over": is_game_over,
 		"uno_called": uno_out,
@@ -882,6 +914,15 @@ func apply_state_dict(dict: Dictionary) -> void:
 			for tid in raw_rej[k]:
 				arr.append(int(tid))
 			rejected_trades_this_turn[int(k)] = arr
+
+	completed_trades_this_turn.clear()
+	var raw_comp = dict.get("completed_trades_this_turn", {})
+	if typeof(raw_comp) == TYPE_DICTIONARY:
+		for k in raw_comp:
+			var arr_comp: Array = []
+			for tid in raw_comp[k]:
+				arr_comp.append(int(tid))
+			completed_trades_this_turn[int(k)] = arr_comp
 
 	uno_called.clear()
 	var raw_uno = dict.get("uno_called", {})

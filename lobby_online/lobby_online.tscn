@@ -17,175 +17,181 @@ bg_color = Color(0.76, 0.62, 0.08, 1)
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_unobtn"]
 bg_color = Color(0.25, 0.22, 0.08, 0.95)
 border_color = Color(1.0, 0.85, 0.18, 1.0)
-border_width_left = 3
-border_width_top = 3
-border_width_right = 3
-border_width_bottom = 3
-corner_radius_top_left = 8
-corner_radius_top_right = 8
-corner_radius_bottom_right = 8
-corner_radius_bottom_left = 8
+border_width_left = 5
+border_width_top = 5
+border_width_right = 5
+border_width_bottom = 5
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
 
 [sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_transparent"]
+
+[sub_resource type="Theme" id="Theme_ui"]
+default_font_size = 26
 
 [node name="LobbyOnline" type="Node2D" unique_id=2098674966]
 script = ExtResource("1_yo2ur")
 
 [node name="BackButton" type="Button" parent="." unique_id=801001]
-offset_left = 18.0
-offset_top = 14.0
-offset_right = 116.0
-offset_bottom = 52.0
+offset_left = 30.0
+offset_top = 24.0
+offset_right = 194.0
+offset_bottom = 86.0
+theme_override_font_sizes/font_size = 26
 text = "Leave"
 
 [node name="OpponentsBox" type="HBoxContainer" parent="." unique_id=801002]
-offset_left = 140.0
-offset_top = 12.0
-offset_right = 1130.0
-offset_bottom = 92.0
-theme_override_constants/separation = 16
+offset_left = 234.0
+offset_top = 20.0
+offset_right = 1884.0
+offset_bottom = 154.0
+theme_override_constants/separation = 26
 alignment = 1
 
 [node name="StatusLabel" type="Label" parent="." unique_id=801003]
-offset_left = 150.0
-offset_top = 100.0
-offset_right = 1000.0
-offset_bottom = 132.0
-theme_override_font_sizes/font_size = 16
+offset_left = 250.0
+offset_top = 166.0
+offset_right = 1670.0
+offset_bottom = 220.0
+theme_override_font_sizes/font_size = 26
 horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="Containers" type="Control" parent="." unique_id=64566513]
 layout_mode = 3
 anchors_preset = 0
-offset_right = 40.0
-offset_bottom = 40.0
+offset_right = 66.0
+offset_bottom = 66.0
 mouse_filter = 2
 
 [node name="ScrollHistory" type="ScrollContainer" parent="Containers" unique_id=1211514431]
-custom_minimum_size = Vector2(100, 110)
+custom_minimum_size = Vector2(166, 184)
 layout_mode = 0
-offset_left = 850.0
-offset_top = 180.0
-offset_right = 1126.0
-offset_bottom = 300.0
+offset_left = 1416.0
+offset_top = 300.0
+offset_right = 1876.0
+offset_bottom = 500.0
 vertical_scroll_mode = 0
 
 [node name="HistoryContainer" type="HBoxContainer" parent="Containers/ScrollHistory" unique_id=330872121]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 14
 
 [node name="TableContainer" type="VBoxContainer" parent="Containers" unique_id=815905078]
 layout_mode = 0
-offset_left = 24.0
-offset_top = 120.0
-offset_right = 126.0
-offset_bottom = 490.0
-theme_override_constants/separation = 12
+offset_left = 40.0
+offset_top = 200.0
+offset_right = 210.0
+offset_bottom = 816.0
+theme_override_constants/separation = 20
 alignment = 1
 
 [node name="ScrollContainer" type="ScrollContainer" parent="Containers" unique_id=1077089648]
-custom_minimum_size = Vector2(100, 160)
+custom_minimum_size = Vector2(166, 266)
 layout_mode = 0
-offset_left = 156.0
-offset_top = 446.0
-offset_right = 1126.0
-offset_bottom = 632.0
+offset_left = 260.0
+offset_top = 744.0
+offset_right = 1876.0
+offset_bottom = 1054.0
 
 [node name="HandContainer" type="HBoxContainer" parent="Containers/ScrollContainer" unique_id=1566072163]
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 16
 
 [node name="Buttons" type="Control" parent="." unique_id=32001756]
 layout_mode = 3
 anchors_preset = 0
-offset_right = 40.0
-offset_bottom = 40.0
+offset_right = 66.0
+offset_bottom = 66.0
 mouse_filter = 2
+theme = SubResource("Theme_ui")
 
 [node name="PassButton" type="Button" parent="Buttons" unique_id=2093366629]
 visible = false
 layout_mode = 0
-offset_left = 1018.0
-offset_top = 376.0
-offset_right = 1122.0
-offset_bottom = 436.0
+offset_left = 1696.0
+offset_top = 626.0
+offset_right = 1870.0
+offset_bottom = 726.0
 text = "Pass"
 
 [node name="UnoButton" type="Button" parent="Buttons" unique_id=1613091334]
 visible = false
 layout_mode = 0
-offset_left = 900.0
-offset_top = 376.0
-offset_right = 1004.0
-offset_bottom = 436.0
+offset_left = 1500.0
+offset_top = 626.0
+offset_right = 1674.0
+offset_bottom = 726.0
 theme_override_styles/normal = SubResource("StyleBoxFlat_unobtn")
 text = "Uno!"
 
 [node name="TradeButton" type="Button" parent="Buttons" unique_id=801004]
 visible = false
 layout_mode = 0
-offset_left = 782.0
-offset_top = 376.0
-offset_right = 886.0
-offset_bottom = 436.0
+offset_left = 1304.0
+offset_top = 626.0
+offset_right = 1478.0
+offset_bottom = 726.0
 text = "Trade"
 
 [node name="CurrentCard" type="Panel" parent="." unique_id=1309602273]
-offset_left = 480.0
-offset_top = 150.0
-offset_right = 668.0
-offset_bottom = 410.0
+offset_left = 800.0
+offset_top = 250.0
+offset_right = 1114.0
+offset_bottom = 684.0
 theme_override_styles/panel = SubResource("StyleBoxEmpty_transparent")
 
 [node name="ColorPicker" type="GridContainer" parent="." unique_id=1157327691]
 visible = false
 z_index = 20
-offset_left = 700.0
-offset_top = 150.0
-offset_right = 920.0
-offset_bottom = 370.0
-theme_override_constants/h_separation = 10
-theme_override_constants/v_separation = 10
+offset_left = 1166.0
+offset_top = 250.0
+offset_right = 1534.0
+offset_bottom = 618.0
+theme = SubResource("Theme_ui")
+theme_override_constants/h_separation = 16
+theme_override_constants/v_separation = 16
 columns = 2
 
 [node name="RedButton" type="Button" parent="ColorPicker" unique_id=1885915819]
-custom_minimum_size = Vector2(100, 100)
+custom_minimum_size = Vector2(166, 166)
 layout_mode = 2
 theme_override_styles/normal = SubResource("StyleBoxFlat_5bf5x")
 text = "Red"
 
 [node name="BlueButton" type="Button" parent="ColorPicker" unique_id=1609632885]
-custom_minimum_size = Vector2(100, 100)
+custom_minimum_size = Vector2(166, 166)
 layout_mode = 2
 theme_override_styles/normal = SubResource("StyleBoxFlat_ko501")
 text = "Blue"
 
 [node name="GreenButton" type="Button" parent="ColorPicker" unique_id=1917278567]
-custom_minimum_size = Vector2(100, 100)
+custom_minimum_size = Vector2(166, 166)
 layout_mode = 2
 theme_override_styles/normal = SubResource("StyleBoxFlat_s0xst")
 text = "Green"
 
 [node name="YellowButton" type="Button" parent="ColorPicker" unique_id=1974649209]
-custom_minimum_size = Vector2(100, 100)
+custom_minimum_size = Vector2(166, 166)
 layout_mode = 2
 theme_override_styles/normal = SubResource("StyleBoxFlat_7pyd7")
 text = "Yellow"
 
 [node name="Turn" type="Panel" parent="." unique_id=535024115]
-offset_left = 260.0
-offset_top = 210.0
-offset_right = 448.0
-offset_bottom = 330.0
+offset_left = 434.0
+offset_top = 350.0
+offset_right = 746.0
+offset_bottom = 550.0
 
 [node name="Turn_is" type="Label" parent="Turn" unique_id=1621560171]
 layout_mode = 0
-offset_left = 10.0
-offset_top = 10.0
-offset_right = 178.0
-offset_bottom = 110.0
-theme_override_font_sizes/font_size = 20
+offset_left = 16.0
+offset_top = 16.0
+offset_right = 296.0
+offset_bottom = 184.0
+theme_override_font_sizes/font_size = 34
 text = "Player"
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -194,101 +200,103 @@ autowrap_mode = 2
 [node name="TradeOfferPanel" type="PanelContainer" parent="." unique_id=801005]
 visible = false
 z_index = 20
-offset_left = 276.0
-offset_top = 130.0
-offset_right = 876.0
-offset_bottom = 510.0
+offset_left = 460.0
+offset_top = 216.0
+offset_right = 1460.0
+offset_bottom = 850.0
+theme = SubResource("Theme_ui")
 
 [node name="Margin" type="MarginContainer" parent="TradeOfferPanel" unique_id=801006]
 layout_mode = 2
-theme_override_constants/margin_left = 20
-theme_override_constants/margin_top = 16
-theme_override_constants/margin_right = 20
-theme_override_constants/margin_bottom = 16
+theme_override_constants/margin_left = 34
+theme_override_constants/margin_top = 26
+theme_override_constants/margin_right = 34
+theme_override_constants/margin_bottom = 26
 
 [node name="VBox" type="VBoxContainer" parent="TradeOfferPanel/Margin" unique_id=801007]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 20
 
 [node name="TitleLabel" type="Label" parent="TradeOfferPanel/Margin/VBox" unique_id=801008]
 layout_mode = 2
-theme_override_font_sizes/font_size = 20
-text = "Blind Trade — Select Opponent & Card"
+theme_override_font_sizes/font_size = 34
+text = "Blind Trade - Select Opponent & Card"
 
 [node name="TargetsBox" type="HBoxContainer" parent="TradeOfferPanel/Margin/VBox" unique_id=801009]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 14
 
 [node name="CardsScroll" type="ScrollContainer" parent="TradeOfferPanel/Margin/VBox" unique_id=801010]
-custom_minimum_size = Vector2(0, 145)
+custom_minimum_size = Vector2(0, 242)
 layout_mode = 2
 vertical_scroll_mode = 0
 
 [node name="CardsBox" type="HBoxContainer" parent="TradeOfferPanel/Margin/VBox/CardsScroll" unique_id=801011]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 14
 
 [node name="Actions" type="HBoxContainer" parent="TradeOfferPanel/Margin/VBox" unique_id=801012]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 20
 alignment = 2
 
 [node name="CancelBtn" type="Button" parent="TradeOfferPanel/Margin/VBox/Actions" unique_id=801013]
-custom_minimum_size = Vector2(110, 40)
+custom_minimum_size = Vector2(184, 66)
 layout_mode = 2
 text = "Cancel"
 
 [node name="SendBtn" type="Button" parent="TradeOfferPanel/Margin/VBox/Actions" unique_id=801014]
-custom_minimum_size = Vector2(140, 40)
+custom_minimum_size = Vector2(234, 66)
 layout_mode = 2
 text = "Send Offer"
 
 [node name="IncomingTradePanel" type="PanelContainer" parent="." unique_id=801015]
 visible = false
 z_index = 25
-offset_left = 276.0
-offset_top = 140.0
-offset_right = 876.0
-offset_bottom = 480.0
+offset_left = 460.0
+offset_top = 234.0
+offset_right = 1460.0
+offset_bottom = 800.0
+theme = SubResource("Theme_ui")
 
 [node name="Margin" type="MarginContainer" parent="IncomingTradePanel" unique_id=801016]
 layout_mode = 2
-theme_override_constants/margin_left = 20
-theme_override_constants/margin_top = 16
-theme_override_constants/margin_right = 20
-theme_override_constants/margin_bottom = 16
+theme_override_constants/margin_left = 34
+theme_override_constants/margin_top = 26
+theme_override_constants/margin_right = 34
+theme_override_constants/margin_bottom = 26
 
 [node name="VBox" type="VBoxContainer" parent="IncomingTradePanel/Margin" unique_id=801017]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 20
 
 [node name="TitleLabel" type="Label" parent="IncomingTradePanel/Margin/VBox" unique_id=801018]
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 30
 text = "Incoming Blind Trade"
 autowrap_mode = 2
 
 [node name="CardsScroll" type="ScrollContainer" parent="IncomingTradePanel/Margin/VBox" unique_id=801019]
-custom_minimum_size = Vector2(0, 145)
+custom_minimum_size = Vector2(0, 242)
 layout_mode = 2
 vertical_scroll_mode = 0
 
 [node name="CardsBox" type="HBoxContainer" parent="IncomingTradePanel/Margin/VBox/CardsScroll" unique_id=801020]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 14
 
 [node name="Actions" type="HBoxContainer" parent="IncomingTradePanel/Margin/VBox" unique_id=801021]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 20
 alignment = 2
 
 [node name="DeclineBtn" type="Button" parent="IncomingTradePanel/Margin/VBox/Actions" unique_id=801022]
-custom_minimum_size = Vector2(110, 40)
+custom_minimum_size = Vector2(184, 66)
 layout_mode = 2
 text = "Decline"
 
 [node name="AcceptBtn" type="Button" parent="IncomingTradePanel/Margin/VBox/Actions" unique_id=801023]
-custom_minimum_size = Vector2(150, 40)
+custom_minimum_size = Vector2(250, 66)
 layout_mode = 2
 text = "Accept & Swap"
 

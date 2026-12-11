@@ -31,7 +31,8 @@ func set_direction(new_dir: int) -> void:
 
 func _draw() -> void:
 	var center: Vector2 = size * 0.5
-	var radius: float = minf(center.x, center.y) - 8.0
+	var pad: float = maxf(8.0, minf(size.x, size.y) * 0.028)
+	var radius: float = minf(center.x, center.y) - pad
 	if radius <= 12.0:
 		return
 
@@ -39,11 +40,12 @@ func _draw() -> void:
 	var num_arrows: int = 3
 	var seg_length: float = (TAU / float(num_arrows)) * 0.62
 	var step: float = TAU / float(num_arrows)
+	var stroke_w: float = maxf(4.0, minf(size.x, size.y) * 0.014)
 
 	for i in range(num_arrows):
 		var start_a: float = current_angle + (float(i) * step)
 		var end_a: float = start_a + seg_length
-		draw_arc(center, radius, start_a, end_a, 16, glow_color, 4.0, true)
+		draw_arc(center, radius, start_a, end_a, 24, glow_color, stroke_w, true)
 
 		# Draw arrow head at the leading tip
 		var tip_a: float = end_a if direction >= 0 else start_a
@@ -51,7 +53,7 @@ func _draw() -> void:
 		var tangent: Vector2 = Vector2(-sin(tip_a), cos(tip_a)) * float(direction)
 		var normal: Vector2 = Vector2(cos(tip_a), sin(tip_a))
 
-		var arrow_size: float = 8.5
+		var arrow_size: float = maxf(8.5, minf(size.x, size.y) * 0.03)
 		var p1: Vector2 = tip_pos + tangent * arrow_size
 		var p2: Vector2 = tip_pos - tangent * (arrow_size * 0.55) + normal * (arrow_size * 0.85)
 		var p3: Vector2 = tip_pos - tangent * (arrow_size * 0.55) - normal * (arrow_size * 0.85)

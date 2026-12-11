@@ -6,39 +6,39 @@
 script = ExtResource("1_nbjte")
 
 [node name="Text" type="Label" parent="." unique_id=8022913]
-offset_left = 376.0
-offset_top = 64.0
-offset_right = 776.0
-offset_bottom = 136.0
-theme_override_font_sizes/font_size = 40
+offset_left = 627.0
+offset_top = 106.0
+offset_right = 1293.0
+offset_bottom = 226.0
+theme_override_font_sizes/font_size = 66
 text = "Match Results"
 horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="ResultsLabel" type="Label" parent="." unique_id=901001]
-offset_left = 326.0
-offset_top = 152.0
-offset_right = 826.0
-offset_bottom = 356.0
-theme_override_font_sizes/font_size = 26
-text = "#1 — Winner"
+offset_left = 544.0
+offset_top = 254.0
+offset_right = 1376.0
+offset_bottom = 594.0
+theme_override_font_sizes/font_size = 44
+text = "#1 - Winner"
 horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="PlayAgainButton" type="Button" parent="." unique_id=901002]
-offset_left = 366.0
-offset_top = 384.0
-offset_right = 566.0
-offset_bottom = 456.0
-theme_override_font_sizes/font_size = 20
+offset_left = 610.0
+offset_top = 640.0
+offset_right = 944.0
+offset_bottom = 760.0
+theme_override_font_sizes/font_size = 34
 text = "Play Again"
 
 [node name="Menu_button" type="Button" parent="." unique_id=1496982801]
-offset_left = 586.0
-offset_top = 384.0
-offset_right = 786.0
-offset_bottom = 456.0
-theme_override_font_sizes/font_size = 20
+offset_left = 976.0
+offset_top = 640.0
+offset_right = 1310.0
+offset_bottom = 760.0
+theme_override_font_sizes/font_size = 34
 text = "Menu"
 
 [connection signal="pressed" from="PlayAgainButton" to="." method="_on_play_again_pressed"]
