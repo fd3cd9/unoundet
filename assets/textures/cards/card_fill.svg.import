@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d0hcof1bdsm4g"
-path="res://.godot/imported/card_fill.svg-f9fef3a1ae8acd72b43eeb0a4329530d.ctex"
+path="res://.godot/imported/card_fill.svg-0d0af5db93091364ef03919d822c4e2a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/card_fill.svg"
-dest_files=["res://.godot/imported/card_fill.svg-f9fef3a1ae8acd72b43eeb0a4329530d.ctex"]
+source_file="res://assets/textures/cards/card_fill.svg"
+dest_files=["res://.godot/imported/card_fill.svg-0d0af5db93091364ef03919d822c4e2a.ctex"]
 
 [params]
 

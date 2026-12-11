@@ -36,6 +36,9 @@ var _reconnect_attempts: int = 0
 var _my_player_id: int = 0
 var _direction_indicator: DirectionIndicator = null
 var _last_played_card_id: String = ""
+var _last_sound_turn_pid: int = -1
+var _has_received_first_turn_state: bool = false
+var _last_chat_event_text: String = ""
 
 func _ready() -> void:
 	$ColorPicker/RedButton.pressed.connect(func(): _on_color_chosen(1))
@@ -62,6 +65,9 @@ func _ready() -> void:
 	_direction_indicator.z_index = 0
 	add_child(_direction_indicator)
 	move_child(_direction_indicator, current_card_panel.get_index())
+
+	var chat_widget := OnlineChatWidget.new()
+	add_child(chat_widget)
 
 	Network.connected_to_server.connect(_on_connected_to_server)
 	Network.room_rejoined.connect(_on_room_rejoined)
@@ -362,6 +368,17 @@ func _refresh_ui() -> void:
 	var my_turn: bool = (not cur.is_empty() and int(cur["id"]) == my_id and not engine.is_game_over and not _is_reconnecting and Network.connected)
 	var me: Dictionary = engine.find_player(my_id)
 
+	var cur_pid: int = int(cur.get("id", 0)) if not cur.is_empty() else 0
+	if not engine.is_game_over and cur_pid > 0:
+		if not _has_received_first_turn_state:
+			_has_received_first_turn_state = true
+			_last_sound_turn_pid = cur_pid
+			if cur_pid == my_id and not _is_reconnecting:
+				AppOverlay.play_turn_sound(true)
+		elif cur_pid != _last_sound_turn_pid:
+			_last_sound_turn_pid = cur_pid
+			AppOverlay.play_turn_sound(cur_pid == my_id)
+
 	# Update rotating flow indicator
 	if _direction_indicator != null:
 		_direction_indicator.set_direction(engine.direction)
@@ -393,9 +410,24 @@ func _refresh_ui() -> void:
 	if not _is_reconnecting:
 		status_label.text = engine.last_event_text
 
-	# Opponents with glowing active border
+	var ev_txt: String = engine.last_event_text.strip_edges()
+	if ev_txt != "" and ev_txt != _last_chat_event_text:
+		_last_chat_event_text = ev_txt
+		if ev_txt == "Match started!" or ev_txt.contains("swapped a card") or ev_txt.contains("declined") or ev_txt.contains("Trade cancelled") or ev_txt.contains("called UNO!") or ev_txt.contains("forgot UNO!") or ev_txt.contains("finished #"):
+			Network.append_system_chat(ev_txt)
+
+	# Opponents ordered cyclically from local player (Bottom -> Top-Left -> Top-Right = Clockwise)
 	_clear_children(opponents_box)
-	for p in engine.players:
+	var player_count: int = engine.players.size()
+	var my_seat_idx: int = -1
+	for idx in range(player_count):
+		if int(engine.players[idx]["id"]) == my_id:
+			my_seat_idx = idx
+			break
+	var start_offset: int = 1 if my_seat_idx >= 0 else 0
+	for offset in range(start_offset, player_count):
+		var seat_idx: int = (my_seat_idx + offset) % player_count if my_seat_idx >= 0 else offset
+		var p: Dictionary = engine.players[seat_idx]
 		if int(p["id"]) == my_id:
 			continue
 		var is_turn: bool = (not cur.is_empty() and int(cur["id"]) == int(p["id"]))
@@ -429,16 +461,16 @@ func _refresh_ui() -> void:
 		panel.add_child(lbl)
 		opponents_box.add_child(panel)
 
-	# Current card with physical slam/bounce animation when changed
+	# Current card with physical slam/bounce animation when changed (300x420 = 5:7)
 	_clear_children(current_card_panel)
 	if engine.current_card != null:
 		var is_new: bool = (engine.current_card.id != _last_played_card_id)
 		_last_played_card_id = engine.current_card.id
-		var cc := _create_card_visual(engine.current_card, Vector2(284, 400), 50)
+		var cc := _create_card_visual(engine.current_card, Vector2(300, 420), 52)
 		cc.set_anchors_preset(Control.PRESET_FULL_RECT)
 		current_card_panel.add_child(cc)
 		if is_new:
-			cc.pivot_offset = Vector2(142, 200)
+			cc.pivot_offset = Vector2(150, 210)
 			cc.scale = Vector2(1.28, 1.28)
 			cc.rotation = randf_range(-0.1, 0.1)
 			cc.modulate = Color(1.3, 1.3, 1.3, 0.75)
@@ -451,7 +483,8 @@ func _refresh_ui() -> void:
 	var hist_end: int = engine.played_cards.size() - 2
 	var hist_start: int = maxi(0, engine.played_cards.size() - 11)
 	for i in range(hist_end, hist_start - 1, -1):
-		var hc := _create_card_visual(engine.played_cards[i], Vector2(100, 160), 24)
+		var hc := _create_card_visual(engine.played_cards[i], Vector2(115, 161), 24)
+		hc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		history_container.add_child(hc)
 	scroll_history.scroll_horizontal = 0
 
@@ -460,7 +493,8 @@ func _refresh_ui() -> void:
 		for i in range(engine.table_cards.size()):
 			var tc: Card = engine.table_cards[i]
 			var btn := Button.new()
-			btn.custom_minimum_size = Vector2(154, 186)
+			btn.custom_minimum_size = Vector2(135, 189)
+			btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			btn.flat = true
 			btn.focus_mode = Control.FOCUS_NONE
 			var sb_empty := StyleBoxEmpty.new()
@@ -470,7 +504,7 @@ func _refresh_ui() -> void:
 			btn.add_theme_stylebox_override("disabled", sb_empty)
 			btn.add_theme_stylebox_override("focus", sb_empty)
 			btn.add_theme_stylebox_override("hover_pressed", sb_empty)
-			var card_vis := _create_card_visual(tc, Vector2(134, 166), 30)
+			var card_vis := _create_card_visual(tc, Vector2(135, 189), 30)
 			card_vis.set_anchors_preset(Control.PRESET_FULL_RECT)
 			card_vis.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			btn.add_child(card_vis)
@@ -479,7 +513,8 @@ func _refresh_ui() -> void:
 			table_container.add_child(btn)
 	else:
 		var deck_btn := Button.new()
-		deck_btn.custom_minimum_size = Vector2(160, 216)
+		deck_btn.custom_minimum_size = Vector2(150, 210)
+		deck_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		deck_btn.add_theme_font_size_override("font_size", 26)
 		deck_btn.text = "Draw\nDeck"
 		deck_btn.disabled = not (my_turn and engine.pending_trade.is_empty() and (engine.taken_from_table_this_turn == null or engine.pending_penalty_type != 0))
@@ -490,7 +525,8 @@ func _refresh_ui() -> void:
 	if not me.is_empty():
 		for c in me["hand"]:
 			var btn := Button.new()
-			btn.custom_minimum_size = Vector2(166, 260)
+			btn.custom_minimum_size = Vector2(180, 252)
+			btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			btn.flat = true
 			btn.focus_mode = Control.FOCUS_NONE
 			var sb_empty := StyleBoxEmpty.new()
@@ -500,7 +536,7 @@ func _refresh_ui() -> void:
 			btn.add_theme_stylebox_override("disabled", sb_empty)
 			btn.add_theme_stylebox_override("focus", sb_empty)
 			btn.add_theme_stylebox_override("hover_pressed", sb_empty)
-			var card_vis := _create_card_visual(c, Vector2(150, 240), 36)
+			var card_vis := _create_card_visual(c, Vector2(180, 252), 38)
 			card_vis.set_anchors_preset(Control.PRESET_FULL_RECT)
 			card_vis.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			btn.add_child(card_vis)
@@ -555,13 +591,13 @@ func _on_uno_pressed() -> void:
 
 func _build_trade_card_button(c: Card, is_incoming: bool) -> Button:
 	var cbtn := Button.new()
-	cbtn.custom_minimum_size = Vector2(146, 210)
+	cbtn.custom_minimum_size = Vector2(150, 202)
 	cbtn.focus_mode = Control.FOCUS_NONE
 	cbtn.mouse_filter = Control.MOUSE_FILTER_STOP
 	cbtn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	cbtn.set_meta("card_id", c.id)
 
-	var cv := _create_card_visual(c, Vector2(126, 190), 26)
+	var cv := _create_card_visual(c, Vector2(130, 182), 26)
 	cv.set_anchors_preset(Control.PRESET_FULL_RECT)
 	cv.offset_left = 10
 	cv.offset_top = 10

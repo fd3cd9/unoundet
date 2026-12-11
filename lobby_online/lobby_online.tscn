@@ -45,7 +45,7 @@ text = "Leave"
 [node name="OpponentsBox" type="HBoxContainer" parent="." unique_id=801002]
 offset_left = 234.0
 offset_top = 20.0
-offset_right = 1884.0
+offset_right = 1800.0
 offset_bottom = 154.0
 theme_override_constants/separation = 26
 alignment = 1
@@ -137,10 +137,10 @@ offset_bottom = 726.0
 text = "Trade"
 
 [node name="CurrentCard" type="Panel" parent="." unique_id=1309602273]
-offset_left = 800.0
-offset_top = 250.0
-offset_right = 1114.0
-offset_bottom = 684.0
+offset_left = 807.0
+offset_top = 257.0
+offset_right = 1107.0
+offset_bottom = 677.0
 theme_override_styles/panel = SubResource("StyleBoxEmpty_transparent")
 
 [node name="ColorPicker" type="GridContainer" parent="." unique_id=1157327691]

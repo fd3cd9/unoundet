@@ -15,6 +15,7 @@ signal host_promoted(migrated_state: Dictionary)
 signal message_received(data: Dictionary)
 signal error_received(err_msg: String)
 signal error_code_received(err_code: String, err_msg: String)
+signal chat_message_received(sender_id: int, sender_name: String, text: String, is_system: bool)
 
 var socket: WebSocketPeer = WebSocketPeer.new()
 var connected: bool = false
@@ -48,6 +49,66 @@ var last_disconnect_reason: String = ""
 # Persistent online stats: player_id -> { "wins": int, "losses": int }
 var player_stats: Dictionary = {}
 var _server_stats_received_for_match: bool = false
+
+# Room chat state (capped at 15 messages)
+const MAX_CHAT_HISTORY := 15
+const CHAT_COOLDOWN_MSEC := 1000
+var chat_history: Array = []
+var chat_unread_count: int = 0
+var chat_is_open: bool = false
+var _last_chat_sent_msec: int = 0
+
+func get_chat_cooldown_remaining_msec() -> int:
+	if _last_chat_sent_msec <= 0:
+		return 0
+	var elapsed: int = Time.get_ticks_msec() - _last_chat_sent_msec
+	return maxi(0, CHAT_COOLDOWN_MSEC - elapsed)
+
+func send_chat_message(raw_text: String) -> bool:
+	if not connected or room_code == "":
+		return false
+	var cleaned: String = raw_text.strip_edges()
+	if cleaned == "":
+		return false
+	if get_chat_cooldown_remaining_msec() > 0:
+		return false
+	if cleaned.length() > 100:
+		cleaned = cleaned.left(100)
+	_last_chat_sent_msec = Time.get_ticks_msec()
+	send_packet({
+		"type": "chat",
+		"text": cleaned
+	})
+	return true
+
+func _push_chat_entry(sender_id: int, sender_name: String, text: String, is_system: bool) -> void:
+	var clean_txt: String = text.strip_edges()
+	if clean_txt == "":
+		return
+	if not is_system and clean_txt.length() > 100:
+		clean_txt = clean_txt.left(100)
+	chat_history.append({
+		"sender_id": sender_id,
+		"sender_name": sender_name,
+		"text": clean_txt,
+		"is_system": is_system
+	})
+	while chat_history.size() > MAX_CHAT_HISTORY:
+		chat_history.pop_front()
+	if not chat_is_open:
+		chat_unread_count += 1
+	chat_message_received.emit(sender_id, sender_name, clean_txt, is_system)
+
+func append_system_chat(text: String) -> void:
+	_push_chat_entry(0, "", text, true)
+
+func mark_chat_read() -> void:
+	chat_unread_count = 0
+
+func clear_chat_history() -> void:
+	chat_history.clear()
+	chat_unread_count = 0
+	_last_chat_sent_msec = 0
 
 func record_match_results(results: Array) -> void:
 	if results.is_empty() or _server_stats_received_for_match:
@@ -307,6 +368,7 @@ func connect_to_relay(url: String = "") -> void:
 	peers.clear()
 	player_stats.clear()
 	_server_stats_received_for_match = false
+	clear_chat_history()
 	pending_game_state.clear()
 	var err: Error = socket.connect_to_url(target_url)
 	if err != OK:
@@ -330,6 +392,7 @@ func disconnect_from_relay() -> void:
 	peers.clear()
 	player_stats.clear()
 	_server_stats_received_for_match = false
+	clear_chat_history()
 	clear_active_match()
 
 func create_room(nickname: String = "") -> void:
@@ -360,6 +423,7 @@ func leave_room() -> void:
 	peers.clear()
 	player_stats.clear()
 	_server_stats_received_for_match = false
+	clear_chat_history()
 	clear_active_match()
 
 func send_packet(dict: Dictionary) -> void:
@@ -494,6 +558,7 @@ func handle_incoming_packet(data: Dictionary) -> void:
 			host_id = int(data.get("hostId", player_id))
 			player_stats.clear()
 			_server_stats_received_for_match = false
+			clear_chat_history()
 			peers = _parse_peers(data.get("peers", []))
 			set_active_match(room_code, false)
 			room_created.emit(room_code)
@@ -504,6 +569,7 @@ func handle_incoming_packet(data: Dictionary) -> void:
 			host_id = int(data.get("hostId", 0))
 			player_stats.clear()
 			_server_stats_received_for_match = false
+			clear_chat_history()
 			peers = _parse_peers(data.get("peers", []))
 			set_active_match(room_code, false)
 			room_joined.emit(room_code)
@@ -525,6 +591,14 @@ func handle_incoming_packet(data: Dictionary) -> void:
 					pending_game_state = last_dict
 			room_rejoined.emit(room_code, started)
 			peers_updated.emit(peers, host_id)
+		"chat":
+			var sid: int = int(data.get("sender_id", 0))
+			var sname: String = str(data.get("sender_name", "Player")).strip_edges()
+			if sname == "":
+				sname = "Player"
+			var ctext: String = str(data.get("text", "")).strip_edges()
+			if ctext != "":
+				_push_chat_entry(sid, sname, ctext, false)
 		"stats_updated":
 			_server_stats_received_for_match = true
 			host_id = int(data.get("hostId", host_id))
@@ -536,12 +610,21 @@ func handle_incoming_packet(data: Dictionary) -> void:
 			peers_updated.emit(peers, host_id)
 		"player_joined":
 			var pid: int = int(data.get("playerId", 0))
+			var jname: String = str(data.get("name", "Player")).strip_edges()
 			host_id = int(data.get("hostId", host_id))
 			peers = _parse_peers(data.get("peers", []))
+			if jname == "":
+				jname = "Player"
+			append_system_chat("%s joined the room" % jname)
 			peer_joined.emit(pid)
 			peers_updated.emit(peers, host_id)
 		"player_left":
 			var pid: int = int(data.get("playerId", 0))
+			var lname: String = "Player"
+			for old_p in peers:
+				if typeof(old_p) == TYPE_DICTIONARY and int(old_p.get("id", 0)) == pid:
+					lname = str(old_p.get("name", "Player"))
+					break
 			host_id = int(data.get("hostId", host_id))
 			peers = _parse_peers(data.get("peers", []))
 			var raw_mig: Variant = data.get("migratedState", null)
@@ -549,6 +632,7 @@ func handle_incoming_packet(data: Dictionary) -> void:
 				var mig_dict: Dictionary = raw_mig
 				if not mig_dict.is_empty():
 					host_promoted.emit(mig_dict)
+			append_system_chat("%s left the room" % lname)
 			peer_left.emit(pid)
 			peers_updated.emit(peers, host_id)
 		"peer_disconnected":
@@ -561,6 +645,7 @@ func handle_incoming_packet(data: Dictionary) -> void:
 				var mig_dict: Dictionary = raw_mig
 				if not mig_dict.is_empty():
 					host_promoted.emit(mig_dict)
+			append_system_chat("%s lost connection" % pname)
 			peer_disconnected.emit(pid, pname)
 			peers_updated.emit(peers, host_id)
 		"peer_reconnected":
@@ -568,6 +653,7 @@ func handle_incoming_packet(data: Dictionary) -> void:
 			var pname: String = str(data.get("name", "Player"))
 			host_id = int(data.get("hostId", host_id))
 			peers = _parse_peers(data.get("peers", []))
+			append_system_chat("%s reconnected" % pname)
 			peer_reconnected.emit(pid, pname)
 			peers_updated.emit(peers, host_id)
 		"error":

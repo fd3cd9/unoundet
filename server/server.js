@@ -556,7 +556,29 @@ wss.on('connection', (ws) => {
                     room.lastState = data.payload;
                 }
             }
-        } else if (type === 'relay' || type === 'action' || type === 'sync_state' || type === 'chat') {
+        } else if (type === 'chat') {
+            if (!ws.roomCode || !rooms.has(ws.roomCode)) return;
+            const room = rooms.get(ws.roomCode);
+            const peer = room.peers.get(ws.playerId);
+            if (!peer) return;
+            room.lastActivityAt = Date.now();
+
+            const rawText = String(data.text !== undefined ? data.text : (data.payload && data.payload.text) || '').trim();
+            if (!rawText) return;
+
+            const now = Date.now();
+            if (ws._lastChatAt && now - ws._lastChatAt < 800) return;
+            ws._lastChatAt = now;
+
+            const cleanText = rawText.slice(0, 100);
+            broadcastToRoom(room, {
+                type: 'chat',
+                sender_id: peer.id,
+                sender_name: peer.name,
+                text: cleanText,
+                ts: now,
+            });
+        } else if (type === 'relay' || type === 'action' || type === 'sync_state') {
             if (!ws.roomCode || !rooms.has(ws.roomCode)) return;
             const room = rooms.get(ws.roomCode);
             const action = String(data.action || '');

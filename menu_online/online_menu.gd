@@ -79,6 +79,9 @@ func _ready() -> void:
 	_refresh_settings_ui()
 	_refresh_players_ui()
 
+	var chat_widget := OnlineChatWidget.new()
+	add_child(chat_widget)
+
 	if Network.last_disconnect_reason != "":
 		status_label.text = Network.last_disconnect_reason
 		Network.last_disconnect_reason = ""

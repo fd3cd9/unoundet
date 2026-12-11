@@ -19,7 +19,7 @@ theme = SubResource("Theme_ui")
 
 [node name="TopBar" type="HBoxContainer" parent="Root" unique_id=601002]
 layout_mode = 0
-offset_right = 1840.0
+offset_right = 1766.0
 offset_bottom = 80.0
 theme_override_constants/separation = 16
 

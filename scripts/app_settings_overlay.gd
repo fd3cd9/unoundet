@@ -1,0 +1,563 @@
+extends Node
+
+const BACKGROUNDS_DIR := "res://assets/textures/backgrounds"
+const SOUND_MOVE_PATH := "res://assets/sounds/move.ogg"
+const SOUND_OUR_MOVE_PATH := "res://assets/sounds/our_move.ogg"
+const BG_EXTENSIONS := ["png", "jpg", "jpeg", "webp", "svg", "bmp"]
+
+const APPEARANCE_CONFIG_PATH := "user://uno_appearance.cfg"
+const WEB_STORAGE_KEY := "uno_appearance_settings"
+
+const DEFAULT_BG_PATH := ""
+const DEFAULT_BG_COLOR := Color(0.18, 0.21, 0.26, 1.0)
+const DEFAULT_BRIGHTNESS := 0.85
+const DEFAULT_BLUR := 0.0
+const DEFAULT_SFX_VOLUME := 0.8
+
+var bg_path: String = DEFAULT_BG_PATH
+var bg_color: Color = DEFAULT_BG_COLOR
+var bg_brightness: float = DEFAULT_BRIGHTNESS
+var bg_blur: float = DEFAULT_BLUR
+var sfx_volume: float = DEFAULT_SFX_VOLUME
+
+var _bg_layer: CanvasLayer
+var _bg_color_rect: ColorRect
+var _bg_tex_rect: TextureRect
+var _bg_shader_mat: ShaderMaterial
+
+var _ui_layer: CanvasLayer
+var _gear_button: Button
+var _modal_backdrop: ColorRect
+var _modal_panel: PanelContainer
+var _bg_option: OptionButton
+var _bg_color_row: HBoxContainer
+var _bg_color_btn: ColorPickerButton
+var _brightness_slider: HSlider
+var _brightness_val_lbl: Label
+var _blur_slider: HSlider
+var _blur_val_lbl: Label
+var _volume_slider: HSlider
+var _volume_val_lbl: Label
+
+var _sfx_player: AudioStreamPlayer
+var _stream_move: AudioStream = null
+var _stream_our_move: AudioStream = null
+var _scanned_bg_files: Array[String] = []
+var _syncing_ui: bool = false
+var _save_timer: Timer
+
+func _ready() -> void:
+	randomize()
+	_load_audio_streams()
+	_load_settings()
+	_build_background_layer()
+	_build_settings_ui_layer()
+	_save_timer = Timer.new()
+	_save_timer.one_shot = true
+	_save_timer.wait_time = 0.2
+	_save_timer.timeout.connect(_save_settings_now)
+	add_child(_save_timer)
+	_apply_background_settings()
+
+func _load_audio_streams() -> void:
+	if ResourceLoader.exists(SOUND_MOVE_PATH):
+		_stream_move = load(SOUND_MOVE_PATH)
+	if ResourceLoader.exists(SOUND_OUR_MOVE_PATH):
+		_stream_our_move = load(SOUND_OUR_MOVE_PATH)
+	_sfx_player = AudioStreamPlayer.new()
+	_sfx_player.name = "TurnSfxPlayer"
+	add_child(_sfx_player)
+
+func play_turn_sound(is_our_turn: bool) -> void:
+	if sfx_volume <= 0.005 or _sfx_player == null:
+		return
+	var stream: AudioStream = _stream_our_move if is_our_turn else _stream_move
+	if stream == null:
+		return
+	_sfx_player.stream = stream
+	_sfx_player.volume_db = linear_to_db(clampf(sfx_volume, 0.001, 1.0))
+	_sfx_player.pitch_scale = randf_range(0.95, 1.05)
+	_sfx_player.play()
+
+func _build_background_layer() -> void:
+	_bg_layer = CanvasLayer.new()
+	_bg_layer.name = "GlobalBackgroundLayer"
+	_bg_layer.layer = -100
+	add_child(_bg_layer)
+
+	_bg_color_rect = ColorRect.new()
+	_bg_color_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_bg_color_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bg_layer.add_child(_bg_color_rect)
+
+	var shader := Shader.new()
+	shader.code = """
+shader_type canvas_item;
+uniform float blur_radius : hint_range(0.0, 24.0) = 0.0;
+uniform float brightness : hint_range(0.05, 1.0) = 0.85;
+
+void fragment() {
+	vec4 col = vec4(0.0);
+	if (blur_radius <= 0.05) {
+		col = texture(TEXTURE, UV);
+	} else {
+		float total_w = 0.0;
+		vec2 step_uv = vec2(1.0 / 1920.0, 1.0 / 1080.0) * (blur_radius / 2.2);
+		for (int x = -3; x <= 3; x++) {
+			for (int y = -3; y <= 3; y++) {
+				float fx = float(x);
+				float fy = float(y);
+				float w = exp(-0.5 * (fx * fx + fy * fy) / 2.2);
+				vec2 sample_uv = clamp(UV + vec2(fx, fy) * step_uv, vec2(0.0), vec2(1.0));
+				col += texture(TEXTURE, sample_uv) * w;
+				total_w += w;
+			}
+		}
+		col /= total_w;
+	}
+	col.rgb *= brightness;
+	COLOR = col;
+}
+"""
+	_bg_shader_mat = ShaderMaterial.new()
+	_bg_shader_mat.shader = shader
+
+	_bg_tex_rect = TextureRect.new()
+	_bg_tex_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_bg_tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_bg_tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_bg_tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bg_tex_rect.material = _bg_shader_mat
+	_bg_layer.add_child(_bg_tex_rect)
+
+func _build_settings_ui_layer() -> void:
+	_ui_layer = CanvasLayer.new()
+	_ui_layer.name = "GlobalSettingsLayer"
+	_ui_layer.layer = 100
+	add_child(_ui_layer)
+
+	var root_ctrl := Control.new()
+	root_ctrl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ui_theme := Theme.new()
+	ui_theme.default_font_size = 24
+	root_ctrl.theme = ui_theme
+	_ui_layer.add_child(root_ctrl)
+
+	# Top-right Gear Button
+	_gear_button = Button.new()
+	_gear_button.name = "GlobalSettingsGearBtn"
+	_gear_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_gear_button.offset_left = -84.0
+	_gear_button.offset_top = 20.0
+	_gear_button.offset_right = -20.0
+	_gear_button.offset_bottom = 84.0
+	_gear_button.focus_mode = Control.FOCUS_NONE
+	_gear_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_gear_button.tooltip_text = "Appearance & Sound Settings"
+
+	var sb_norm := StyleBoxFlat.new()
+	sb_norm.bg_color = Color(0.14, 0.16, 0.22, 0.88)
+	sb_norm.border_color = Color(0.42, 0.48, 0.60, 0.85)
+	sb_norm.set_border_width_all(2)
+	sb_norm.set_corner_radius_all(12)
+	var sb_hov := StyleBoxFlat.new()
+	sb_hov.bg_color = Color(0.22, 0.26, 0.34, 0.96)
+	sb_hov.border_color = Color(0.95, 0.82, 0.22, 0.95)
+	sb_hov.set_border_width_all(2)
+	sb_hov.set_corner_radius_all(12)
+	_gear_button.add_theme_stylebox_override("normal", sb_norm)
+	_gear_button.add_theme_stylebox_override("hover", sb_hov)
+	_gear_button.add_theme_stylebox_override("pressed", sb_hov)
+	_gear_button.pressed.connect(_toggle_settings_modal)
+
+	var gear_icon := SettingsGearIcon.new(Vector2(38, 38))
+	gear_icon.set_anchors_preset(Control.PRESET_CENTER)
+	gear_icon.offset_left = -19.0
+	gear_icon.offset_top = -19.0
+	gear_icon.offset_right = 19.0
+	gear_icon.offset_bottom = 19.0
+	_gear_button.add_child(gear_icon)
+	root_ctrl.add_child(_gear_button)
+
+	# Modal Backdrop
+	_modal_backdrop = ColorRect.new()
+	_modal_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_modal_backdrop.color = Color(0.0, 0.0, 0.0, 0.6)
+	_modal_backdrop.visible = false
+	_modal_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	_modal_backdrop.gui_input.connect(_on_backdrop_gui_input)
+	root_ctrl.add_child(_modal_backdrop)
+
+	# Modal Panel
+	_modal_panel = PanelContainer.new()
+	_modal_panel.visible = false
+	_modal_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_modal_panel.offset_left = -410.0
+	_modal_panel.offset_top = -350.0
+	_modal_panel.offset_right = 410.0
+	_modal_panel.offset_bottom = 350.0
+	_modal_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+
+	var panel_sb := StyleBoxFlat.new()
+	panel_sb.bg_color = Color(0.11, 0.13, 0.18, 0.97)
+	panel_sb.border_color = Color(0.36, 0.42, 0.54, 0.95)
+	panel_sb.set_border_width_all(3)
+	panel_sb.set_corner_radius_all(16)
+	_modal_panel.add_theme_stylebox_override("panel", panel_sb)
+	root_ctrl.add_child(_modal_panel)
+
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 36)
+	margin.add_theme_constant_override("margin_top", 30)
+	margin.add_theme_constant_override("margin_right", 36)
+	margin.add_theme_constant_override("margin_bottom", 30)
+	_modal_panel.add_child(margin)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 22)
+	margin.add_child(vbox)
+
+	var header := Label.new()
+	header.text = "Visual & Sound Settings"
+	header.add_theme_font_size_override("font_size", 36)
+	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(header)
+
+	# Background selector
+	var bg_row := HBoxContainer.new()
+	bg_row.add_theme_constant_override("separation", 16)
+	vbox.add_child(bg_row)
+
+	var bg_lbl := Label.new()
+	bg_lbl.text = "Background:"
+	bg_lbl.custom_minimum_size = Vector2(260, 0)
+	bg_row.add_child(bg_lbl)
+
+	_bg_option = OptionButton.new()
+	_bg_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bg_option.custom_minimum_size = Vector2(0, 56)
+	_bg_option.item_selected.connect(_on_bg_selected)
+	bg_row.add_child(_bg_option)
+
+	# Solid color picker row
+	_bg_color_row = HBoxContainer.new()
+	_bg_color_row.add_theme_constant_override("separation", 16)
+	vbox.add_child(_bg_color_row)
+
+	var clr_lbl := Label.new()
+	clr_lbl.text = "Background Color:"
+	clr_lbl.custom_minimum_size = Vector2(260, 0)
+	_bg_color_row.add_child(clr_lbl)
+
+	_bg_color_btn = ColorPickerButton.new()
+	_bg_color_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bg_color_btn.custom_minimum_size = Vector2(0, 52)
+	_bg_color_btn.edit_alpha = false
+	_bg_color_btn.color_changed.connect(_on_bg_color_changed)
+	_bg_color_row.add_child(_bg_color_btn)
+
+	# Brightness / Darkening slider
+	var br_res := _create_slider_row("Brightness (Dimming):", 0.10, 1.0, 0.01)
+	vbox.add_child(br_res["row"])
+	_brightness_slider = br_res["slider"]
+	_brightness_val_lbl = br_res["val_label"]
+	_brightness_slider.value_changed.connect(_on_brightness_changed)
+
+	# Blur slider
+	var bl_res := _create_slider_row("Background Blur:", 0.0, 24.0, 0.5)
+	vbox.add_child(bl_res["row"])
+	_blur_slider = bl_res["slider"]
+	_blur_val_lbl = bl_res["val_label"]
+	_blur_slider.value_changed.connect(_on_blur_changed)
+
+	# Sound volume slider
+	var vol_res := _create_slider_row("Turn Sound Volume:", 0.0, 1.0, 0.01)
+	vbox.add_child(vol_res["row"])
+	_volume_slider = vol_res["slider"]
+	_volume_val_lbl = vol_res["val_label"]
+	_volume_slider.value_changed.connect(_on_volume_changed)
+
+	# Bottom actions
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vbox.add_child(spacer)
+
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 16)
+	actions.alignment = BoxContainer.ALIGNMENT_END
+	vbox.add_child(actions)
+
+	var test_btn := Button.new()
+	test_btn.text = "Test Sound"
+	test_btn.custom_minimum_size = Vector2(180, 62)
+	test_btn.focus_mode = Control.FOCUS_NONE
+	test_btn.pressed.connect(func(): play_turn_sound(true))
+	actions.add_child(test_btn)
+
+	var reset_btn := Button.new()
+	reset_btn.text = "Reset"
+	reset_btn.custom_minimum_size = Vector2(140, 62)
+	reset_btn.focus_mode = Control.FOCUS_NONE
+	reset_btn.pressed.connect(_on_reset_pressed)
+	actions.add_child(reset_btn)
+
+	var close_btn := Button.new()
+	close_btn.text = "Save & Close"
+	close_btn.custom_minimum_size = Vector2(210, 62)
+	close_btn.focus_mode = Control.FOCUS_NONE
+	close_btn.pressed.connect(_close_settings_modal)
+	actions.add_child(close_btn)
+
+func _create_slider_row(title_txt: String, min_v: float, max_v: float, step_v: float) -> Dictionary:
+	var row := VBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+
+	var top := HBoxContainer.new()
+	row.add_child(top)
+
+	var lbl := Label.new()
+	lbl.text = title_txt
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(lbl)
+
+	var val_lbl := Label.new()
+	val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	val_lbl.custom_minimum_size = Vector2(96, 0)
+	top.add_child(val_lbl)
+
+	var slider := HSlider.new()
+	slider.min_value = min_v
+	slider.max_value = max_v
+	slider.step = step_v
+	slider.custom_minimum_size = Vector2(0, 32)
+	row.add_child(slider)
+
+	return { "row": row, "slider": slider, "val_label": val_lbl }
+
+func _on_backdrop_gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_close_settings_modal()
+
+func _toggle_settings_modal() -> void:
+	if _modal_panel.visible:
+		_close_settings_modal()
+	else:
+		_open_settings_modal()
+
+func _open_settings_modal() -> void:
+	_scan_backgrounds()
+	_sync_ui_from_state()
+	_modal_backdrop.visible = true
+	_modal_panel.visible = true
+
+func _close_settings_modal() -> void:
+	_modal_backdrop.visible = false
+	_modal_panel.visible = false
+	_save_settings_now()
+
+func _scan_backgrounds() -> void:
+	_scanned_bg_files.clear()
+	var seen: Dictionary = {}
+
+	if ResourceLoader.has_method("list_directory"):
+		var listed: Variant = ResourceLoader.call("list_directory", BACKGROUNDS_DIR)
+		if typeof(listed) == TYPE_PACKED_STRING_ARRAY or typeof(listed) == TYPE_ARRAY:
+			for raw_entry in listed:
+				_try_add_bg_file(str(raw_entry).get_file(), seen)
+
+	var dir := DirAccess.open(BACKGROUNDS_DIR)
+	if dir != null:
+		dir.list_dir_begin()
+		var entry: String = dir.get_next()
+		while entry != "":
+			if not dir.current_is_dir() and not entry.begins_with("."):
+				_try_add_bg_file(entry, seen)
+			entry = dir.get_next()
+		dir.list_dir_end()
+
+	_scanned_bg_files.sort()
+
+	_bg_option.clear()
+	_bg_option.add_item("Solid Color", 0)
+	_bg_option.set_item_metadata(0, "")
+
+	var idx: int = 1
+	for fname in _scanned_bg_files:
+		var full_path: String = BACKGROUNDS_DIR + "/" + fname
+		var display_name: String = fname.get_basename().replace("_", " ")
+		_bg_option.add_item(display_name, idx)
+		_bg_option.set_item_metadata(idx, full_path)
+		idx += 1
+
+func _try_add_bg_file(raw_name: String, seen: Dictionary) -> void:
+	var clean_name: String = raw_name.strip_edges()
+	if clean_name == "" or clean_name.begins_with("."):
+		return
+	if clean_name.ends_with(".import"):
+		clean_name = clean_name.left(clean_name.length() - 7)
+	elif clean_name.ends_with(".remap"):
+		clean_name = clean_name.left(clean_name.length() - 6)
+	var ext: String = clean_name.get_extension().to_lower()
+	if not (ext in BG_EXTENSIONS):
+		return
+	var full_path: String = BACKGROUNDS_DIR + "/" + clean_name
+	if seen.has(full_path):
+		return
+	if ResourceLoader.exists(full_path):
+		seen[full_path] = true
+		_scanned_bg_files.append(clean_name)
+
+func _sync_ui_from_state() -> void:
+	_syncing_ui = true
+	var selected_idx: int = 0
+	for i in range(_bg_option.item_count):
+		if str(_bg_option.get_item_metadata(i)) == bg_path:
+			selected_idx = i
+			break
+	if selected_idx == 0 and bg_path != "":
+		bg_path = ""
+	_bg_option.select(selected_idx)
+	_bg_color_btn.color = bg_color
+	_bg_color_row.visible = (bg_path == "")
+	_brightness_slider.value = bg_brightness
+	_blur_slider.value = bg_blur
+	_volume_slider.value = sfx_volume
+	_update_value_labels()
+	_syncing_ui = false
+
+func _update_value_labels() -> void:
+	_brightness_val_lbl.text = "%d%%" % int(round(bg_brightness * 100.0))
+	_blur_val_lbl.text = "%.1f px" % bg_blur
+	_volume_val_lbl.text = "%d%%" % int(round(sfx_volume * 100.0))
+
+func _on_bg_selected(index: int) -> void:
+	if _syncing_ui:
+		return
+	bg_path = str(_bg_option.get_item_metadata(index))
+	_bg_color_row.visible = (bg_path == "")
+	_apply_background_settings()
+	_save_settings_now()
+
+func _on_bg_color_changed(clr: Color) -> void:
+	if _syncing_ui:
+		return
+	bg_color = clr
+	_apply_background_settings()
+	_schedule_save()
+
+func _on_brightness_changed(val: float) -> void:
+	if _syncing_ui:
+		return
+	bg_brightness = clampf(val, 0.10, 1.0)
+	_update_value_labels()
+	_apply_background_settings()
+	_schedule_save()
+
+func _on_blur_changed(val: float) -> void:
+	if _syncing_ui:
+		return
+	bg_blur = clampf(val, 0.0, 24.0)
+	_update_value_labels()
+	_apply_background_settings()
+	_schedule_save()
+
+func _on_volume_changed(val: float) -> void:
+	if _syncing_ui:
+		return
+	sfx_volume = clampf(val, 0.0, 1.0)
+	_update_value_labels()
+	_schedule_save()
+
+func _on_reset_pressed() -> void:
+	bg_path = DEFAULT_BG_PATH
+	bg_color = DEFAULT_BG_COLOR
+	bg_brightness = DEFAULT_BRIGHTNESS
+	bg_blur = DEFAULT_BLUR
+	sfx_volume = DEFAULT_SFX_VOLUME
+	_apply_background_settings()
+	_sync_ui_from_state()
+	_save_settings_now()
+
+func _apply_background_settings() -> void:
+	if _bg_color_rect == null or _bg_tex_rect == null:
+		return
+	_bg_color_rect.color = Color(
+		bg_color.r * bg_brightness,
+		bg_color.g * bg_brightness,
+		bg_color.b * bg_brightness,
+		1.0
+	)
+	if bg_path != "" and ResourceLoader.exists(bg_path):
+		var tex: Variant = load(bg_path)
+		if tex is Texture2D:
+			_bg_tex_rect.texture = tex
+			_bg_tex_rect.visible = true
+		else:
+			_bg_tex_rect.texture = null
+			_bg_tex_rect.visible = false
+	else:
+		_bg_tex_rect.texture = null
+		_bg_tex_rect.visible = false
+
+	if _bg_shader_mat != null:
+		_bg_shader_mat.set_shader_parameter("blur_radius", bg_blur)
+		_bg_shader_mat.set_shader_parameter("brightness", bg_brightness)
+
+func _schedule_save() -> void:
+	if _save_timer != null:
+		_save_timer.start()
+
+func _save_settings_now() -> void:
+	var data: Dictionary = {
+		"bg_path": bg_path,
+		"bg_color": bg_color.to_html(false),
+		"bg_brightness": bg_brightness,
+		"bg_blur": bg_blur,
+		"sfx_volume": sfx_volume
+	}
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval(
+			"try { window.localStorage.setItem(%s, %s); } catch (e) {}" % [
+				JSON.stringify(WEB_STORAGE_KEY),
+				JSON.stringify(JSON.stringify(data))
+			],
+			true
+		)
+	var cfg := ConfigFile.new()
+	cfg.set_value("appearance", "bg_path", bg_path)
+	cfg.set_value("appearance", "bg_color", bg_color.to_html(false))
+	cfg.set_value("appearance", "bg_brightness", bg_brightness)
+	cfg.set_value("appearance", "bg_blur", bg_blur)
+	cfg.set_value("audio", "sfx_volume", sfx_volume)
+	cfg.save(APPEARANCE_CONFIG_PATH)
+
+func _load_settings() -> void:
+	var loaded_from_web: bool = false
+	if OS.has_feature("web"):
+		var raw_var: Variant = JavaScriptBridge.eval(
+			"(function(){ try { return window.localStorage.getItem(%s) || ''; } catch (e) { return ''; } })()" % JSON.stringify(WEB_STORAGE_KEY),
+			true
+		)
+		if typeof(raw_var) == TYPE_STRING and str(raw_var).strip_edges() != "":
+			var parsed: Variant = JSON.parse_string(str(raw_var))
+			if typeof(parsed) == TYPE_DICTIONARY:
+				var d: Dictionary = parsed
+				bg_path = str(d.get("bg_path", DEFAULT_BG_PATH))
+				bg_color = Color.html(str(d.get("bg_color", DEFAULT_BG_COLOR.to_html(false))))
+				bg_brightness = clampf(float(d.get("bg_brightness", DEFAULT_BRIGHTNESS)), 0.10, 1.0)
+				bg_blur = clampf(float(d.get("bg_blur", DEFAULT_BLUR)), 0.0, 24.0)
+				sfx_volume = clampf(float(d.get("sfx_volume", DEFAULT_SFX_VOLUME)), 0.0, 1.0)
+				loaded_from_web = true
+
+	if not loaded_from_web:
+		var cfg := ConfigFile.new()
+		if cfg.load(APPEARANCE_CONFIG_PATH) == OK:
+			bg_path = str(cfg.get_value("appearance", "bg_path", DEFAULT_BG_PATH))
+			bg_color = Color.html(str(cfg.get_value("appearance", "bg_color", DEFAULT_BG_COLOR.to_html(false))))
+			bg_brightness = clampf(float(cfg.get_value("appearance", "bg_brightness", DEFAULT_BRIGHTNESS)), 0.10, 1.0)
+			bg_blur = clampf(float(cfg.get_value("appearance", "bg_blur", DEFAULT_BLUR)), 0.0, 24.0)
+			sfx_volume = clampf(float(cfg.get_value("audio", "sfx_volume", DEFAULT_SFX_VOLUME)), 0.0, 1.0)
+
+	if bg_path != "" and not ResourceLoader.exists(bg_path):
+		bg_path = DEFAULT_BG_PATH

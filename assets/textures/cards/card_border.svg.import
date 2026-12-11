@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b8pop7pyb5q4t"
-path="res://.godot/imported/card_border.svg-ba9211e35423566b8740f54700475771.ctex"
+path="res://.godot/imported/card_border.svg-8aa0c49df89bc3d5d6297b7169f7132b.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/card_border.svg"
-dest_files=["res://.godot/imported/card_border.svg-ba9211e35423566b8740f54700475771.ctex"]
+source_file="res://assets/textures/cards/card_border.svg"
+dest_files=["res://.godot/imported/card_border.svg-8aa0c49df89bc3d5d6297b7169f7132b.ctex"]
 
 [params]
 

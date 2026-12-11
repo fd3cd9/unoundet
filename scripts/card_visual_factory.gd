@@ -12,16 +12,16 @@ static func _ensure_textures() -> void:
 	if _initialized:
 		return
 	_initialized = true
-	if ResourceLoader.exists("res://assets/card_border.svg"):
-		tex_border = load("res://assets/card_border.svg")
-	if ResourceLoader.exists("res://assets/card_fill.svg"):
-		tex_fill = load("res://assets/card_fill.svg")
-	if ResourceLoader.exists("res://assets/card_icon_block.svg"):
-		tex_icon_block = load("res://assets/card_icon_block.svg")
-	if ResourceLoader.exists("res://assets/card_icon_reverse.svg"):
-		tex_icon_reverse = load("res://assets/card_icon_reverse.svg")
-	if ResourceLoader.exists("res://assets/card_icon_tradelock.svg"):
-		tex_icon_tradelock = load("res://assets/card_icon_tradelock.svg")
+	if ResourceLoader.exists("res://assets/textures/cards/card_border.svg"):
+		tex_border = load("res://assets/textures/cards/card_border.svg")
+	if ResourceLoader.exists("res://assets/textures/cards/card_fill.svg"):
+		tex_fill = load("res://assets/textures/cards/card_fill.svg")
+	if ResourceLoader.exists("res://assets/textures/cards/card_icon_block.svg"):
+		tex_icon_block = load("res://assets/textures/cards/card_icon_block.svg")
+	if ResourceLoader.exists("res://assets/textures/cards/card_icon_reverse.svg"):
+		tex_icon_reverse = load("res://assets/textures/cards/card_icon_reverse.svg")
+	if ResourceLoader.exists("res://assets/textures/cards/card_icon_tradelock.svg"):
+		tex_icon_tradelock = load("res://assets/textures/cards/card_icon_tradelock.svg")
 
 static func get_card_color(clr: int) -> Color:
 	match clr:
