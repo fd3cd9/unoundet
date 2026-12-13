@@ -1,0 +1,315 @@
+[gd_scene format=3 uid="uid://b7jjadpalds0e"]
+
+[ext_resource type="Script" uid="uid://dibb5y2s60qep" path="res://lobby_offline/game_offline.gd" id="1_5bf5x"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_5bf5x"]
+bg_color = Color(0.75, 0.14, 0.14, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_ko501"]
+bg_color = Color(0.14, 0.32, 0.78, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_s0xst"]
+bg_color = Color(0.11, 0.56, 0.25, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_7pyd7"]
+bg_color = Color(0.76, 0.62, 0.08, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_unobtn"]
+bg_color = Color(0.25, 0.22, 0.08, 0.95)
+border_color = Color(1.0, 0.85, 0.18, 1.0)
+border_width_left = 5
+border_width_top = 5
+border_width_right = 5
+border_width_bottom = 5
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_transparent"]
+
+[sub_resource type="Theme" id="Theme_ui"]
+default_font_size = 26
+
+[node name="GameOffline" type="Node2D" unique_id=2098674966]
+script = ExtResource("1_5bf5x")
+
+[node name="BackButton" type="Button" parent="." unique_id=701001]
+offset_left = 30.0
+offset_top = 24.0
+offset_right = 194.0
+offset_bottom = 86.0
+theme_override_font_sizes/font_size = 26
+text = "Menu"
+
+[node name="OpponentsBox" type="HBoxContainer" parent="." unique_id=701002]
+offset_left = 234.0
+offset_top = 20.0
+offset_right = 1800.0
+offset_bottom = 154.0
+theme_override_constants/separation = 26
+alignment = 1
+
+[node name="StatusLabel" type="Label" parent="." unique_id=701003]
+offset_left = 250.0
+offset_top = 166.0
+offset_right = 1670.0
+offset_bottom = 220.0
+theme_override_font_sizes/font_size = 26
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Containers" type="Control" parent="." unique_id=64566513]
+layout_mode = 3
+anchors_preset = 0
+offset_right = 66.0
+offset_bottom = 66.0
+mouse_filter = 2
+
+[node name="ScrollHistory" type="ScrollContainer" parent="Containers" unique_id=1211514431]
+custom_minimum_size = Vector2(166, 138)
+layout_mode = 0
+offset_left = 1480.0
+offset_top = 244.0
+offset_right = 1880.0
+offset_bottom = 382.0
+vertical_scroll_mode = 0
+
+[node name="HistoryContainer" type="HBoxContainer" parent="Containers/ScrollHistory" unique_id=330872121]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="TableContainer" type="VBoxContainer" parent="Containers" unique_id=815905078]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 200.0
+offset_right = 210.0
+offset_bottom = 816.0
+theme_override_constants/separation = 20
+alignment = 1
+
+[node name="ScrollContainer" type="ScrollContainer" parent="Containers" unique_id=1077089648]
+custom_minimum_size = Vector2(166, 266)
+layout_mode = 0
+offset_left = 260.0
+offset_top = 744.0
+offset_right = 1876.0
+offset_bottom = 1054.0
+
+[node name="HandContainer" type="HBoxContainer" parent="Containers/ScrollContainer" unique_id=1566072163]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Buttons" type="Control" parent="." unique_id=32001756]
+layout_mode = 3
+anchors_preset = 0
+offset_right = 66.0
+offset_bottom = 66.0
+mouse_filter = 2
+theme = SubResource("Theme_ui")
+
+[node name="PassButton" type="Button" parent="Buttons" unique_id=2093366629]
+visible = false
+layout_mode = 0
+offset_left = 1726.0
+offset_top = 626.0
+offset_right = 1876.0
+offset_bottom = 726.0
+text = "Pass"
+
+[node name="UnoButton" type="Button" parent="Buttons" unique_id=1613091334]
+visible = false
+layout_mode = 0
+offset_left = 1562.0
+offset_top = 626.0
+offset_right = 1712.0
+offset_bottom = 726.0
+theme_override_styles/normal = SubResource("StyleBoxFlat_unobtn")
+text = "Uno!"
+
+[node name="TradeButton" type="Button" parent="Buttons" unique_id=701004]
+visible = false
+layout_mode = 0
+offset_left = 1398.0
+offset_top = 626.0
+offset_right = 1548.0
+offset_bottom = 726.0
+text = "Trade"
+
+[node name="ReturnTradeButton" type="Button" parent="Buttons" unique_id=701024]
+visible = false
+layout_mode = 0
+offset_left = 1216.0
+offset_top = 626.0
+offset_right = 1384.0
+offset_bottom = 726.0
+text = "Return"
+
+[node name="CurrentCard" type="Panel" parent="." unique_id=1309602273]
+offset_left = 807.0
+offset_top = 257.0
+offset_right = 1107.0
+offset_bottom = 677.0
+theme_override_styles/panel = SubResource("StyleBoxEmpty_transparent")
+
+[node name="ColorPicker" type="GridContainer" parent="." unique_id=1157327691]
+visible = false
+z_index = 20
+offset_left = 1166.0
+offset_top = 250.0
+offset_right = 1534.0
+offset_bottom = 618.0
+theme = SubResource("Theme_ui")
+theme_override_constants/h_separation = 16
+theme_override_constants/v_separation = 16
+columns = 2
+
+[node name="RedButton" type="Button" parent="ColorPicker" unique_id=1885915819]
+custom_minimum_size = Vector2(166, 166)
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_5bf5x")
+text = "Red"
+
+[node name="BlueButton" type="Button" parent="ColorPicker" unique_id=1609632885]
+custom_minimum_size = Vector2(166, 166)
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_ko501")
+text = "Blue"
+
+[node name="GreenButton" type="Button" parent="ColorPicker" unique_id=1917278567]
+custom_minimum_size = Vector2(166, 166)
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_s0xst")
+text = "Green"
+
+[node name="YellowButton" type="Button" parent="ColorPicker" unique_id=1974649209]
+custom_minimum_size = Vector2(166, 166)
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_7pyd7")
+text = "Yellow"
+
+[node name="Turn" type="Panel" parent="." unique_id=535024115]
+offset_left = 340.0
+offset_top = 344.0
+offset_right = 660.0
+offset_bottom = 492.0
+
+[node name="Turn_is" type="Label" parent="Turn" unique_id=1621560171]
+layout_mode = 0
+offset_left = 14.0
+offset_top = 12.0
+offset_right = 306.0
+offset_bottom = 136.0
+theme_override_font_sizes/font_size = 30
+text = "Player"
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
+
+[node name="TradeOfferPanel" type="PanelContainer" parent="." unique_id=701005]
+visible = false
+z_index = 20
+offset_left = 460.0
+offset_top = 216.0
+offset_right = 1460.0
+offset_bottom = 850.0
+theme = SubResource("Theme_ui")
+
+[node name="Margin" type="MarginContainer" parent="TradeOfferPanel" unique_id=701006]
+layout_mode = 2
+theme_override_constants/margin_left = 34
+theme_override_constants/margin_top = 26
+theme_override_constants/margin_right = 34
+theme_override_constants/margin_bottom = 26
+
+[node name="VBox" type="VBoxContainer" parent="TradeOfferPanel/Margin" unique_id=701007]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="TitleLabel" type="Label" parent="TradeOfferPanel/Margin/VBox" unique_id=701008]
+layout_mode = 2
+theme_override_font_sizes/font_size = 34
+text = "Blind Trade - Select Opponent & Card"
+
+[node name="TargetsBox" type="HBoxContainer" parent="TradeOfferPanel/Margin/VBox" unique_id=701009]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="CardsScroll" type="ScrollContainer" parent="TradeOfferPanel/Margin/VBox" unique_id=701010]
+custom_minimum_size = Vector2(0, 242)
+layout_mode = 2
+vertical_scroll_mode = 0
+
+[node name="CardsBox" type="HBoxContainer" parent="TradeOfferPanel/Margin/VBox/CardsScroll" unique_id=701011]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Actions" type="HBoxContainer" parent="TradeOfferPanel/Margin/VBox" unique_id=701012]
+layout_mode = 2
+theme_override_constants/separation = 20
+alignment = 2
+
+[node name="CancelBtn" type="Button" parent="TradeOfferPanel/Margin/VBox/Actions" unique_id=701013]
+custom_minimum_size = Vector2(184, 66)
+layout_mode = 2
+text = "Cancel"
+
+[node name="SendBtn" type="Button" parent="TradeOfferPanel/Margin/VBox/Actions" unique_id=701014]
+custom_minimum_size = Vector2(234, 66)
+layout_mode = 2
+text = "Send Offer"
+
+[node name="IncomingTradePanel" type="PanelContainer" parent="." unique_id=701015]
+visible = false
+z_index = 25
+offset_left = 460.0
+offset_top = 234.0
+offset_right = 1460.0
+offset_bottom = 800.0
+theme = SubResource("Theme_ui")
+
+[node name="Margin" type="MarginContainer" parent="IncomingTradePanel" unique_id=701016]
+layout_mode = 2
+theme_override_constants/margin_left = 34
+theme_override_constants/margin_top = 26
+theme_override_constants/margin_right = 34
+theme_override_constants/margin_bottom = 26
+
+[node name="VBox" type="VBoxContainer" parent="IncomingTradePanel/Margin" unique_id=701017]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="TitleLabel" type="Label" parent="IncomingTradePanel/Margin/VBox" unique_id=701018]
+layout_mode = 2
+theme_override_font_sizes/font_size = 30
+text = "Incoming Blind Trade"
+autowrap_mode = 2
+
+[node name="CardsScroll" type="ScrollContainer" parent="IncomingTradePanel/Margin/VBox" unique_id=701019]
+custom_minimum_size = Vector2(0, 242)
+layout_mode = 2
+vertical_scroll_mode = 0
+
+[node name="CardsBox" type="HBoxContainer" parent="IncomingTradePanel/Margin/VBox/CardsScroll" unique_id=701020]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Actions" type="HBoxContainer" parent="IncomingTradePanel/Margin/VBox" unique_id=701021]
+layout_mode = 2
+theme_override_constants/separation = 20
+alignment = 2
+
+[node name="DeclineBtn" type="Button" parent="IncomingTradePanel/Margin/VBox/Actions" unique_id=701022]
+custom_minimum_size = Vector2(184, 66)
+layout_mode = 2
+text = "Decline"
+
+[node name="AcceptBtn" type="Button" parent="IncomingTradePanel/Margin/VBox/Actions" unique_id=701023]
+custom_minimum_size = Vector2(250, 66)
+layout_mode = 2
+text = "Accept & Swap"
+
+[connection signal="pressed" from="TradeOfferPanel/Margin/VBox/Actions/CancelBtn" to="." method="_on_cancel_trade_offer_pressed"]
+[connection signal="pressed" from="TradeOfferPanel/Margin/VBox/Actions/SendBtn" to="." method="_on_send_trade_offer_pressed"]
+[connection signal="pressed" from="IncomingTradePanel/Margin/VBox/Actions/DeclineBtn" to="." method="_on_decline_trade_pressed"]
+[connection signal="pressed" from="IncomingTradePanel/Margin/VBox/Actions/AcceptBtn" to="." method="_on_accept_trade_pressed"]

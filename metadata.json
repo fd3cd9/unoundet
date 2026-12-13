@@ -1,0 +1,5 @@
+{
+  "name": "Uno_Undete",
+  "description": "Godot 4 card game project with a Node.js WebSocket multiplayer relay server.",
+  "requestFramePermissions": []
+}

@@ -1,0 +1,14 @@
+{
+  "name": "uno-undete",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "node server/server.js",
+    "start": "node server/server.js",
+    "build": "node --check server/server.js",
+    "lint": "node --check server/server.js"
+  },
+  "dependencies": {
+    "ws": "^8.16.0"
+  }
+}
