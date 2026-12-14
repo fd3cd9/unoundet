@@ -4,7 +4,7 @@ const MY_PLAYER_ID := 1
 
 @onready var opponents_box: HBoxContainer = $OpponentsBox
 @onready var hand_scroll: ScrollContainer = $Containers/ScrollContainer
-@onready var hand_container: HBoxContainer = $Containers/ScrollContainer/HandContainer
+@onready var hand_container: HBoxContainer = $Containers/ScrollContainer/HandPad/HandContainer
 @onready var table_container: VBoxContainer = $Containers/TableContainer
 @onready var scroll_history: ScrollContainer = $Containers/ScrollHistory
 @onready var history_container: HBoxContainer = $Containers/ScrollHistory/HistoryContainer
@@ -19,7 +19,7 @@ const MY_PLAYER_ID := 1
 @onready var return_trade_button: Button = $Buttons/ReturnTradeButton
 @onready var back_button: Button = $BackButton
 
-@onready var color_picker: Control = $ColorPicker
+@onready var color_picker: GridContainer = $ColorPicker
 @onready var trade_offer_panel: PanelContainer = $TradeOfferPanel
 @onready var trade_offer_targets: HBoxContainer = $TradeOfferPanel/Margin/VBox/TargetsBox
 @onready var trade_offer_cards: HBoxContainer = $TradeOfferPanel/Margin/VBox/CardsScroll/CardsBox
@@ -48,8 +48,13 @@ var _empty_btn_sb: StyleBoxEmpty = StyleBoxEmpty.new()
 var _system_log_panel: SystemLogPanel = null
 var _purple_counter_refs: Dictionary = {}
 var _local_token_refs: Dictionary = {}
+var _local_score_refs: Dictionary = {}
 var _turn_pulse_tween: Tween = null
 var _turn_pulse_active: bool = false
+var _color_picker_ui: ColorPickerStyler = null
+var _trade_result_panel: TradeResultPanel = null
+var _last_score_event_seq: int = 0
+var _score_fx_initialized: bool = false
 
 func _ready() -> void:
 	$ColorPicker/RedButton.pressed.connect(func(): _on_color_chosen(1))
@@ -78,10 +83,9 @@ func _ready() -> void:
 	trade_button.pressed.connect(_on_trade_pressed)
 	return_trade_button.pressed.connect(_on_return_trade_pressed)
 	back_button.pressed.connect(_on_back_pressed)
-	_setup_return_trade_button_visual()
+	return_trade_button.visible = false
 
-	color_picker.visible = false
-	color_picker.z_index = 20
+	_color_picker_ui = ColorPickerStyler.wrap_color_picker(self, color_picker, _purple_color_btn)
 	trade_offer_panel.visible = false
 	incoming_trade_panel.visible = false
 	_trade_preview = TradeMysteryPreview.attach_to_incoming_panel(incoming_trade_panel)
@@ -98,9 +102,10 @@ func _ready() -> void:
 	move_child(_direction_indicator, current_card_panel.get_index())
 
 	_mode_badge = Label.new()
-	_mode_badge.position = Vector2(30.0, 94.0)
-	_mode_badge.size = Vector2(204.0, 32.0)
-	_mode_badge.add_theme_font_size_override("font_size", 18)
+	_mode_badge.position = Vector2(30.0, 90.0)
+	_mode_badge.size = Vector2(200.0, 48.0)
+	_mode_badge.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_mode_badge.add_theme_font_size_override("font_size", 16)
 	_mode_badge.add_theme_color_override("font_color", Color(0.86, 0.90, 0.96, 0.9))
 	_mode_badge.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.75))
 	_mode_badge.add_theme_constant_override("shadow_offset_x", 1)
@@ -110,6 +115,7 @@ func _ready() -> void:
 	_super_craft_ui = SuperCraftUi.new()
 	_super_craft_ui.craft_chosen.connect(_on_craft_chosen)
 	_super_craft_ui.change_hands_confirmed.connect(_on_change_hands_confirmed)
+	_super_craft_ui.plus8_target_confirmed.connect(_on_plus8_target_confirmed)
 	add_child(_super_craft_ui)
 
 	_system_log_panel = SystemLogPanel.new()
@@ -120,6 +126,13 @@ func _ready() -> void:
 
 	_local_token_refs = TableHudBadges.create_local_token_pill()
 	add_child(_local_token_refs["panel"])
+
+	_local_score_refs = TableHudBadges.create_local_score_panel()
+	add_child(_local_score_refs["panel"])
+
+	_trade_result_panel = TradeResultPanel.new(hand_scroll)
+	_trade_result_panel.return_trade_pressed.connect(_on_return_trade_pressed)
+	add_child(_trade_result_panel)
 
 	_hand_animator = HandAnimator.new(self, hand_scroll, 12)
 	_market_animator = MarketAnimator.new(self, $Containers, table_container, 11)
@@ -184,7 +197,7 @@ func _refresh_ui() -> void:
 		return
 
 	if _mode_badge != null and engine.settings != null:
-		_mode_badge.text = engine.settings.get_mode_name()
+		_mode_badge.text = engine.settings.get_full_mode_badge().replace(" | ", "\n")
 
 	var cur: Dictionary = engine.get_current_player()
 	var my_turn: bool = (not cur.is_empty() and cur["id"] == MY_PLAYER_ID and not engine.is_game_over)
@@ -233,10 +246,12 @@ func _refresh_ui() -> void:
 	if _system_log_panel != null:
 		_system_log_panel.update_events(engine.event_log)
 
-	# Opponents with rounded card, craft slot icons, and Return Trade token badge
+	# Opponents with rounded card, craft slot icons, Return Trade token badge, and Score Rush info
 	_clear_children(opponents_box)
 	var show_craft_info: bool = (engine.settings != null and engine.settings.enable_super_craft)
 	var show_tokens: bool = (engine.settings != null and engine.settings.enable_blind_trade)
+	var is_sr: bool = engine.is_score_rush()
+	var sr_target: int = engine.settings.score_rush_target if engine.settings != null else 500
 	for p in engine.players:
 		if p["id"] == MY_PLAYER_ID:
 			continue
@@ -245,7 +260,16 @@ func _refresh_ui() -> void:
 		var cs: Array = engine.player_craft_stacks.get(pid, []) if show_craft_info else []
 		var has_tok: bool = int(engine.trade_tokens.get(pid, 0)) >= 1
 		var tok_cd: int = int(engine.trade_token_cooldowns.get(pid, 0))
-		var panel := OpponentPanelFactory.create_opponent_panel(p, is_turn, false, show_craft_info, cs, show_tokens, has_tok, tok_cd)
+		var score_info: Dictionary = {}
+		if is_sr:
+			score_info = {
+				"enabled": true,
+				"score": engine.get_player_score(pid),
+				"target": sr_target,
+				"mult": engine.get_player_combo_multiplier(pid),
+				"dom_streak": engine.get_player_domination_streak(pid) if engine.players.size() == 2 else 0
+			}
+		var panel := OpponentPanelFactory.create_opponent_panel(p, is_turn, false, show_craft_info, cs, show_tokens, has_tok, tok_cd, score_info)
 		opponents_box.add_child(panel)
 
 	var show_purple_counter: bool = (engine.settings != null and engine.settings.enable_super_craft and engine.settings.enable_open_market)
@@ -256,6 +280,24 @@ func _refresh_ui() -> void:
 		int(engine.trade_tokens.get(MY_PLAYER_ID, 0)) >= 1,
 		int(engine.trade_token_cooldowns.get(MY_PLAYER_ID, 0))
 	)
+	TableHudBadges.update_local_score_panel(
+		_local_score_refs,
+		is_sr,
+		engine.get_player_score(MY_PLAYER_ID),
+		sr_target,
+		engine.get_player_combo_multiplier(MY_PLAYER_ID),
+		engine.get_player_domination_streak(MY_PLAYER_ID) if engine.players.size() == 2 else 0
+	)
+	var fx_res: Dictionary = ScorePopupFx.spawn_popups_from_engine(
+		self,
+		engine,
+		_last_score_event_seq,
+		_score_fx_initialized,
+		Vector2(957.0, 240.0),
+		MY_PLAYER_ID
+	)
+	_last_score_event_seq = int(fx_res.get("seq", _last_score_event_seq))
+	_score_fx_initialized = bool(fx_res.get("initialized", _score_fx_initialized))
 
 	# Current card with physical slam/bounce animation when changed (300x420 = 5:7)
 	_clear_children(current_card_panel)
@@ -308,13 +350,13 @@ func _refresh_ui() -> void:
 			btn.add_theme_stylebox_override("disabled", _empty_btn_sb)
 			btn.add_theme_stylebox_override("focus", _empty_btn_sb)
 			btn.add_theme_stylebox_override("hover_pressed", _empty_btn_sb)
-			var card_vis := _create_card_visual(tc, Vector2(135, 189), 30)
+			var block_purple_take: bool = tc.is_purple_craft() and my_purple_count >= 3
+			var can_take_slot: bool = (not block_purple_take) and my_turn and engine.pending_trade.is_empty() and engine.pending_craft_choice.is_empty() and (engine.taken_from_table_this_turn == null or engine.pending_penalty_type != 0)
+			var card_vis := CardVisualFactory.create_interactive_card(tc, Vector2(135, 189), 30, btn, 1.08 if can_take_slot else 1.04, true)
 			card_vis.set_anchors_preset(Control.PRESET_TOP_LEFT)
 			card_vis.size = Vector2(135, 189)
 			card_vis.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			btn.add_child(card_vis)
-			var block_purple_take: bool = tc.is_purple_craft() and my_purple_count >= 3
-			var can_take_slot: bool = (not block_purple_take) and my_turn and engine.pending_trade.is_empty() and engine.pending_craft_choice.is_empty() and (engine.taken_from_table_this_turn == null or engine.pending_penalty_type != 0)
 			btn.disabled = not can_take_slot
 			btn.modulate = Color(0.60, 0.60, 0.65, 0.80) if block_purple_take else Color(1, 1, 1, 1)
 			btn.set_meta("skip_ui_click", true)
@@ -354,12 +396,12 @@ func _refresh_ui() -> void:
 			btn.add_theme_stylebox_override("disabled", _empty_btn_sb)
 			btn.add_theme_stylebox_override("focus", _empty_btn_sb)
 			btn.add_theme_stylebox_override("hover_pressed", _empty_btn_sb)
-			var card_vis := _create_card_visual(c, Vector2(180, 252), 38)
+			var can_play: bool = bool(engine.can_play_card(MY_PLAYER_ID, c).get("can", false))
+			var card_vis := CardVisualFactory.create_interactive_card(c, Vector2(180, 252), 38, btn, 1.08 if can_play else 1.04, true)
 			card_vis.set_anchors_preset(Control.PRESET_TOP_LEFT)
 			card_vis.size = Vector2(180, 252)
 			card_vis.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			btn.add_child(card_vis)
-			var can_play: bool = bool(engine.can_play_card(MY_PLAYER_ID, c).get("can", false))
 			btn.disabled = not can_play
 			btn.modulate = Color(1, 1, 1, 1) if can_play else Color(0.65, 0.65, 0.65, 0.9)
 			btn.pressed.connect(_on_hand_card_clicked.bind(c.id))
@@ -373,12 +415,15 @@ func _refresh_ui() -> void:
 	var show_uno: bool = (not me.is_empty() and int(me["finished_rank"]) == 0 and me["hand"].size() == 2 and my_turn and engine.pending_craft_choice.is_empty() and not engine.uno_called.get(MY_PLAYER_ID, false))
 	uno_button.visible = show_uno
 	trade_button.visible = my_turn and engine.taken_from_table_this_turn == null and engine.pending_penalty_type == 0 and engine.pending_trade.is_empty() and engine.can_offer_any_trade(MY_PLAYER_ID)
-	return_trade_button.visible = engine.can_return_trade(MY_PLAYER_ID)
+	return_trade_button.visible = false
 
 	if not my_turn or not engine.pending_craft_choice.is_empty():
-		color_picker.visible = false
+		if _color_picker_ui != null:
+			_color_picker_ui.close_picker(false)
 		_pending_wild_card_id = ""
 		trade_offer_panel.visible = false
+		if _super_craft_ui != null:
+			_super_craft_ui.close_change_hands()
 
 	# Incoming Trade Modal
 	if not engine.pending_trade.is_empty() and int(engine.pending_trade.get("to_id", 0)) == MY_PLAYER_ID:
@@ -386,17 +431,11 @@ func _refresh_ui() -> void:
 	else:
 		incoming_trade_panel.visible = false
 
+	var can_act: bool = not engine.is_game_over
 	if _super_craft_ui != null:
-		_super_craft_ui.sync_state(engine, MY_PLAYER_ID, not engine.is_game_over)
-
-func _configure_color_picker_for_card(card: Card) -> void:
-	var allow_purple: bool = (card != null and card.weight == 16)
-	if _purple_color_btn != null:
-		_purple_color_btn.visible = allow_purple
-	var btn_sz := Vector2(166, 110) if allow_purple else Vector2(166, 166)
-	for child in color_picker.get_children():
-		if child is Button:
-			child.custom_minimum_size = btn_sz
+		_super_craft_ui.sync_state(engine, MY_PLAYER_ID, can_act)
+	if _trade_result_panel != null:
+		_trade_result_panel.sync_state(engine, MY_PLAYER_ID, can_act)
 
 func _on_hand_card_clicked(card_id: String) -> void:
 	var card := engine.get_card_by_id(MY_PLAYER_ID, card_id)
@@ -405,11 +444,12 @@ func _on_hand_card_clicked(card_id: String) -> void:
 	if card.weight in [12, 14, 16, 17]:
 		if _super_craft_ui != null:
 			_super_craft_ui.close_change_hands()
-		_configure_color_picker_for_card(card)
 		_pending_wild_card_id = card_id
-		color_picker.visible = true
+		if _color_picker_ui != null:
+			_color_picker_ui.open_for_card(card)
 		return
-	color_picker.visible = false
+	if _color_picker_ui != null:
+		_color_picker_ui.close_picker(false)
 	_pending_wild_card_id = ""
 	if card.weight == 15:
 		var me: Dictionary = engine.find_player(MY_PLAYER_ID)
@@ -429,21 +469,50 @@ func _on_craft_chosen(super_weight: int) -> void:
 	if not res.get("success", false):
 		status_label.text = str(res.get("reason", ""))
 
+func _get_active_opponents(my_id: int) -> Array:
+	var res: Array = []
+	if engine == null:
+		return res
+	for p in engine.players:
+		if int(p.get("id", 0)) != my_id and int(p.get("finished_rank", 0)) == 0:
+			res.append(p)
+	return res
+
 func _on_change_hands_confirmed(card_id: String, target_id: int) -> void:
 	var res := engine.play_card(MY_PLAYER_ID, card_id, 1, target_id)
 	if not res.get("success", false):
 		status_label.text = str(res.get("reason", ""))
 
+func _on_plus8_target_confirmed(card_id: String, chosen_color: int, target_id: int) -> void:
+	var res := engine.play_card(MY_PLAYER_ID, card_id, chosen_color, target_id)
+	if not res.get("success", false):
+		status_label.text = str(res.get("reason", ""))
+
 func _on_color_chosen(clr: int) -> void:
-	color_picker.visible = false
+	if _color_picker_ui != null:
+		_color_picker_ui.close_picker(true)
 	if _pending_wild_card_id != "":
 		var cid := _pending_wild_card_id
 		_pending_wild_card_id = ""
+		var card := engine.get_card_by_id(MY_PLAYER_ID, cid)
+		if card != null and card.weight == 17:
+			var active_opps: Array = _get_active_opponents(MY_PLAYER_ID)
+			if active_opps.size() > 1 and _super_craft_ui != null:
+				_super_craft_ui.open_plus8_target(engine, MY_PLAYER_ID, cid, clr)
+				return
+			var auto_tid: int = int(active_opps[0].get("id", 0)) if active_opps.size() == 1 else 0
+			var res8 := engine.play_card(MY_PLAYER_ID, cid, clr, auto_tid)
+			if not res8.get("success", false):
+				status_label.text = str(res8.get("reason", ""))
+			return
 		var res := engine.play_card(MY_PLAYER_ID, cid, clr)
 		if not res.get("success", false):
 			status_label.text = str(res.get("reason", ""))
 
 func _on_market_clicked(idx: int) -> void:
+	if _color_picker_ui != null:
+		_color_picker_ui.close_picker(false)
+	_pending_wild_card_id = ""
 	var res := engine.draw_market_card(MY_PLAYER_ID, idx)
 	if res.get("success", false):
 		AppOverlay.play_take_deck_sound()
@@ -462,45 +531,6 @@ func _on_return_trade_pressed() -> void:
 	var res := engine.return_trade(MY_PLAYER_ID)
 	if not res.get("success", false):
 		status_label.text = str(res.get("reason", ""))
-
-func _setup_return_trade_button_visual() -> void:
-	if return_trade_button == null:
-		return
-	return_trade_button.text = ""
-	return_trade_button.focus_mode = Control.FOCUS_NONE
-	var rsb := StyleBoxFlat.new()
-	rsb.bg_color = Color(0.11, 0.25, 0.42, 0.96)
-	rsb.border_color = Color(0.45, 0.78, 1.0, 0.95)
-	rsb.set_border_width_all(3)
-	rsb.set_corner_radius_all(12)
-	var rsb_hover := StyleBoxFlat.new()
-	rsb_hover.bg_color = Color(0.15, 0.34, 0.56, 0.98)
-	rsb_hover.border_color = Color(0.68, 0.90, 1.0, 1.0)
-	rsb_hover.set_border_width_all(3)
-	rsb_hover.set_corner_radius_all(12)
-	return_trade_button.add_theme_stylebox_override("normal", rsb)
-	return_trade_button.add_theme_stylebox_override("hover", rsb_hover)
-	return_trade_button.add_theme_stylebox_override("pressed", rsb_hover)
-
-	var hbox := HBoxContainer.new()
-	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	hbox.add_theme_constant_override("separation", 6)
-	hbox.set_anchors_preset(Control.PRESET_FULL_RECT)
-	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return_trade_button.add_child(hbox)
-
-	var badge := TradeTokenBadge.new(true, 0, Vector2(28, 28))
-	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hbox.add_child(badge)
-
-	var lbl := Label.new()
-	lbl.text = "Return\ntrade"
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	lbl.add_theme_font_size_override("font_size", 20)
-	lbl.add_theme_color_override("font_color", Color.WHITE)
-	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hbox.add_child(lbl)
 
 func _update_turn_pulse(is_my_turn: bool) -> void:
 	if turn_panel == null:
@@ -536,7 +566,7 @@ func _build_trade_card_button(c: Card, is_incoming: bool) -> Button:
 	cbtn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	cbtn.set_meta("card_id", c.id)
 
-	var cv := _create_card_visual(c, Vector2(130, 182), 26)
+	var cv := CardVisualFactory.create_interactive_card(c, Vector2(130, 182), 26, cbtn, 1.05, true)
 	cv.set_anchors_preset(Control.PRESET_FULL_RECT)
 	cv.offset_left = 10
 	cv.offset_top = 10
@@ -591,6 +621,9 @@ func _on_incoming_trade_card_clicked(card_id: String) -> void:
 	_refresh_incoming_trade_selection()
 
 func _on_trade_pressed() -> void:
+	if _color_picker_ui != null:
+		_color_picker_ui.close_picker(false)
+	_pending_wild_card_id = ""
 	var me := engine.find_player(MY_PLAYER_ID)
 	if me.is_empty():
 		return

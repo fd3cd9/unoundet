@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bnw3quq4eg0re"
-path="res://.godot/imported/card_border.svg-ba9211e35423566b8740f54700475771.ctex"
+uid="uid://wf215qi2sxa1"
+path="res://.godot/imported/image_f4bcb287.png-f3a0d2c7c1b41c3ba5b7749af9e8d3bd.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/card_border.svg"
-dest_files=["res://.godot/imported/card_border.svg-ba9211e35423566b8740f54700475771.ctex"]
+source_file="res://public/assets/aistudio/image_f4bcb287.png"
+dest_files=["res://.godot/imported/image_f4bcb287.png-f3a0d2c7c1b41c3ba5b7749af9e8d3bd.ctex"]
 
 [params]
 
@@ -38,6 +38,3 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
-svg/scale=1.0
-editor/scale_with_editor_scale=false
-editor/convert_colors_with_editor_theme=false

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://qjbfbcvf7hjc"
-path="res://.godot/imported/card_icon_tradelock.svg-2aa63962e46642d540276348e1b449ae.ctex"
+uid="uid://3hyotqoj188u"
+path="res://.godot/imported/image_71cb13ca.png-7601bfa4dbff640ab9e3872182667508.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/card_icon_tradelock.svg"
-dest_files=["res://.godot/imported/card_icon_tradelock.svg-2aa63962e46642d540276348e1b449ae.ctex"]
+source_file="res://public/assets/aistudio/image_71cb13ca.png"
+dest_files=["res://.godot/imported/image_71cb13ca.png-7601bfa4dbff640ab9e3872182667508.ctex"]
 
 [params]
 
@@ -38,6 +38,3 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
-svg/scale=1.0
-editor/scale_with_editor_scale=false
-editor/convert_colors_with_editor_theme=false

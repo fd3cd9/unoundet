@@ -63,6 +63,9 @@ static func _play_chosen_card(engine: GameEngine, bot_id: int, bot_hand: Array, 
 	if card.weight == 15 and bot_hand.size() > 1:
 		var target_p: Dictionary = _pick_change_hands_target(engine, bot_id)
 		target_id = int(target_p.get("id", 0))
+	elif card.weight == 17:
+		var target_p8: Dictionary = _pick_change_hands_target(engine, bot_id)
+		target_id = int(target_p8.get("id", 0))
 	engine.play_card(bot_id, card.id, chosen_color, target_id)
 
 static func handle_pending_trade(engine: GameEngine, bot_id: int) -> void:
@@ -92,6 +95,8 @@ static func handle_pending_trade(engine: GameEngine, bot_id: int) -> void:
 	for c in bot["hand"]:
 		if c.is_trade_locked:
 			continue
+		if c.weight == 14:
+			continue
 		if sender_purple_full and c.is_purple_craft():
 			continue
 		unlocked.append(c)
@@ -105,6 +110,36 @@ static func handle_pending_trade(engine: GameEngine, bot_id: int) -> void:
 		engine.respond_trade(bot_id, true, chosen.id)
 	else:
 		engine.respond_trade(bot_id, false)
+
+static func _get_next_active_player(engine: GameEngine, from_player_id: int) -> Dictionary:
+	if engine == null or engine.players.is_empty():
+		return {}
+	var total: int = engine.players.size()
+	var start_idx: int = -1
+	for i in range(total):
+		if int(engine.players[i].get("id", 0)) == from_player_id:
+			start_idx = i
+			break
+	if start_idx < 0:
+		return {}
+	var idx: int = start_idx
+	for _attempt in range(total):
+		idx = (idx + engine.direction) % total
+		if idx < 0:
+			idx += total
+		if idx == start_idx:
+			break
+		if int(engine.players[idx].get("finished_rank", 0)) == 0:
+			return engine.players[idx]
+	return {}
+
+static func _should_hold_plus4(engine: GameEngine, bot_id: int, bot_hand: Array) -> bool:
+	if bot_hand.size() <= 1:
+		return false
+	var next_p: Dictionary = _get_next_active_player(engine, bot_id)
+	if not next_p.is_empty() and next_p.get("hand", []).size() == 1:
+		return false
+	return true
 
 static func make_bot_move(engine: GameEngine, bot_id: int) -> void:
 	if engine == null or engine.is_game_over:
@@ -187,11 +222,17 @@ static func make_bot_move(engine: GameEngine, bot_id: int) -> void:
 		engine.draw_market_card(bot_id, 0)
 		return
 
-	# 4. Try playing from hand (defer Change Hands if bot has fewer cards than opponents and has other plays)
+	# 4. Try playing from hand (save +4 for 1-card next player; defer Change Hands if bot has fewer cards)
 	var fallback_change_card: Card = null
+	var fallback_plus4_card: Card = null
+	var hold_plus4: bool = _should_hold_plus4(engine, bot_id, bot_hand)
 	for c in bot_hand:
 		var check = engine.can_play_card(bot_id, c)
 		if not check["can"]:
+			continue
+		if c.weight == 14 and hold_plus4:
+			if fallback_plus4_card == null:
+				fallback_plus4_card = c
 			continue
 		if c.weight == 15 and bot_hand.size() > 1:
 			var best_target: Dictionary = _pick_change_hands_target(engine, bot_id)
@@ -206,20 +247,34 @@ static func make_bot_move(engine: GameEngine, bot_id: int) -> void:
 	if fallback_change_card != null:
 		_play_chosen_card(engine, bot_id, bot_hand, fallback_change_card)
 		return
+	if fallback_plus4_card != null and engine.is_score_rush():
+		_play_chosen_card(engine, bot_id, bot_hand, fallback_plus4_card)
+		return
 
-	# 5. Try playing directly from open market
+	# 5. Try playing directly from open market (prefer non-+4 cards unless saving +4 condition is false)
 	if engine.settings.enable_open_market:
 		var bot_purple_cnt: int = GameEngine.count_purple_in_hand(current)
+		var fallback_market_p4_idx: int = -1
 		for i in range(engine.table_cards.size()):
 			var tc: Card = engine.table_cards[i]
 			if tc.is_purple_craft() and bot_purple_cnt >= 3:
 				continue
 			var check = engine.can_play_card(bot_id, tc)
 			if check["can"]:
+				if tc.weight == 14 and hold_plus4:
+					if fallback_market_p4_idx == -1:
+						fallback_market_p4_idx = i
+					continue
 				var take_res = engine.draw_market_card(bot_id, i)
 				if take_res.get("success", false):
 					_play_chosen_card(engine, bot_id, bot_hand, tc)
 					return
+		if fallback_market_p4_idx >= 0 and not hold_plus4:
+			var tc_p4: Card = engine.table_cards[fallback_market_p4_idx]
+			var take_res_p4 = engine.draw_market_card(bot_id, fallback_market_p4_idx)
+			if take_res_p4.get("success", false):
+				_play_chosen_card(engine, bot_id, bot_hand, tc_p4)
+				return
 
 		# 6. No playable card: take first eligible open market card and pass
 		var fallback_idx: int = -1

@@ -428,9 +428,11 @@ func _on_mode_rules_changed() -> void:
 		Network.broadcast_action("room_settings", Network.room_settings.to_dict())
 
 func _on_host_game_pressed() -> void:
+	AppOverlay.request_web_fullscreen_if_mobile()
 	_ensure_connected_and_run("create")
 
 func _on_join_game_pressed() -> void:
+	AppOverlay.request_web_fullscreen_if_mobile()
 	var raw_code: String = join_code_input.text.strip_edges()
 	if raw_code.contains("room="):
 		var parts: PackedStringArray = raw_code.split("room=", true, 1)
@@ -507,6 +509,7 @@ func _on_back_pressed() -> void:
 	get_tree().change_scene_to_file("res://menu.tscn")
 
 func _on_start_game_pressed() -> void:
+	AppOverlay.request_web_fullscreen_if_mobile()
 	var max_bots: int = maxi(0, 4 - Network.peers.size())
 	var bot_count: int = clampi(Network.room_settings.online_bot_count, 0, max_bots)
 	Network.room_settings.online_bot_count = bot_count

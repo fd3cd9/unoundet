@@ -91,12 +91,21 @@ alignment = 1
 [node name="ScrollContainer" type="ScrollContainer" parent="Containers" unique_id=1077089648]
 custom_minimum_size = Vector2(166, 266)
 layout_mode = 0
-offset_left = 260.0
-offset_top = 744.0
-offset_right = 1876.0
-offset_bottom = 1054.0
+offset_left = 240.0
+offset_top = 732.0
+offset_right = 1894.0
+offset_bottom = 1068.0
+vertical_scroll_mode = 0
 
-[node name="HandContainer" type="HBoxContainer" parent="Containers/ScrollContainer" unique_id=1566072163]
+[node name="HandPad" type="MarginContainer" parent="Containers/ScrollContainer" unique_id=1077089649]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 22
+theme_override_constants/margin_top = 34
+theme_override_constants/margin_right = 22
+theme_override_constants/margin_bottom = 26
+
+[node name="HandContainer" type="HBoxContainer" parent="Containers/ScrollContainer/HandPad" unique_id=1566072163]
 layout_mode = 2
 theme_override_constants/separation = 16
 

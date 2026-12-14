@@ -33,10 +33,12 @@ func _save_ui_to_settings() -> void:
 	Network.save_config()
 
 func _on_play_online_pressed() -> void:
+	AppOverlay.request_web_fullscreen_if_mobile()
 	_save_ui_to_settings()
 	get_tree().change_scene_to_file("res://menu_online/OnlineMenu.tscn")
 
 func _on_play_offline_pressed() -> void:
+	AppOverlay.request_web_fullscreen_if_mobile()
 	_save_ui_to_settings()
 	Network.last_game_was_online = false
 	get_tree().change_scene_to_file("res://lobby_offline/game_offline.tscn")

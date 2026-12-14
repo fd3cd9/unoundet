@@ -7,11 +7,48 @@
    viewBox="0 0 210 297"
    version="1.1"
    id="svg1"
+   inkscape:version="1.4.4 (dcaf3e7, 2026-05-05)"
+   sodipodi:docname="cards.svg"
+   inkscape:export-filename="card_icon_tradelock.svg"
+   inkscape:export-xdpi="96"
+   inkscape:export-ydpi="96"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
    xmlns="http://www.w3.org/2000/svg"
    xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview1"
+     pagecolor="#505050"
+     bordercolor="#eeeeee"
+     borderopacity="1"
+     inkscape:showpageshadow="0"
+     inkscape:pageopacity="0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#505050"
+     inkscape:document-units="mm"
+     inkscape:zoom="0.5"
+     inkscape:cx="71"
+     inkscape:cy="791"
+     inkscape:window-width="1920"
+     inkscape:window-height="1009"
+     inkscape:window-x="-8"
+     inkscape:window-y="892"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="layer6">
+    <inkscape:page
+       x="0"
+       y="0"
+       width="210"
+       height="297"
+       id="page2"
+       margin="0"
+       bleed="0" />
+  </sodipodi:namedview>
   <defs
      id="defs1" />
   <g
+     inkscape:label="Card border"
+     inkscape:groupmode="layer"
      id="layer1"
      style="display:none">
     <rect
@@ -25,18 +62,27 @@
        rx="20" />
   </g>
   <g
+     inkscape:groupmode="layer"
      id="layer4"
-     style="display:inline">
+     inkscape:label="Card fill"
+     style="display:none">
     <path
        id="rect2-8"
-       style="display:inline;fill:#ffffff;fill-opacity:1;stroke-width:0.241875"
+       style="display:inline;fill:#333333;fill-opacity:1;stroke-width:0.241875"
+       sodipodi:type="inkscape:offset"
+       inkscape:radius="0"
+       inkscape:original="M 66.371094 18.5 C 37.911652 18.5 15 27.42 15 38.5 L 15 258.5 C 15 269.58 37.911652 278.5 66.371094 278.5 L 143.62891 278.5 C 172.08835 278.5 195 269.58 195 258.5 L 195 38.5 C 195 27.42 172.08835 18.5 143.62891 18.5 L 66.371094 18.5 z "
        d="M 66.371094,18.5 C 37.911652,18.5 15,27.42 15,38.5 v 220 c 0,11.08 22.911652,20 51.371094,20 H 143.62891 C 172.08835,278.5 195,269.58 195,258.5 v -220 c 0,-11.08 -22.91165,-20 -51.37109,-20 z" />
   </g>
   <g
+     inkscape:groupmode="layer"
      id="layer2"
+     inkscape:label="Icons"
      transform="translate(2.6192414,86.060787)">
     <g
+       inkscape:groupmode="layer"
        id="layer5"
+       inkscape:label="Lock"
        style="display:none">
       <path
          id="rect5"
@@ -53,7 +99,9 @@
          ry="11.888506" />
     </g>
     <g
+       inkscape:groupmode="layer"
        id="layer6"
+       inkscape:label="Block"
        style="display:none">
       <path
          id="path5"
@@ -61,7 +109,9 @@
          d="M 62.380661,62.439452 A 40,40 0 0 0 102.3808,102.43908 40,40 0 0 0 142.38095,62.439452 40,40 0 0 0 102.3808,22.439315 40,40 0 0 0 62.380661,62.439452 Z m 7.500318,10e-7 a 32.5,32.5 0 0 1 32.499821,-32.500337 32.5,32.5 0 0 1 20.17603,7.02076 L 76.901739,82.614964 A 32.5,32.5 0 0 1 69.880979,62.439453 Z M 82.204774,87.918517 127.85987,42.263423 a 32.5,32.5 0 0 1 7.02076,20.17603 32.5,32.5 0 0 1 -32.49983,32.499824 32.5,32.5 0 0 1 -20.176026,-7.02076 z" />
     </g>
     <g
+       inkscape:groupmode="layer"
        id="layer7"
+       inkscape:label="Reverse"
        style="display:none">
       <path
          id="path11"
@@ -74,9 +124,22 @@
         <g
            id="g7">
           <path
+             sodipodi:type="star"
              style="fill:#ffaaaa;fill-opacity:1;stroke-width:0.264583"
              id="path6"
+             inkscape:flatsided="true"
+             sodipodi:sides="3"
+             sodipodi:cx="68.81826"
+             sodipodi:cy="-1.3941207"
+             sodipodi:r1="40.566761"
+             sodipodi:r2="20.283381"
+             sodipodi:arg1="-1.5707963"
+             sodipodi:arg2="-0.52359882"
+             inkscape:rounded="0"
+             inkscape:randomized="2.7755576e-17"
              d="m 68.818261,-41.960882 35.131849,60.850143 -70.263696,-2e-6 z"
+             inkscape:transform-center-x="0.11673285"
+             inkscape:transform-center-y="-3.2747964"
              transform="matrix(0.56928407,0,0,0.32867632,63.20362,40.933929)" />
           <rect
              style="fill:#ffaaaa;fill-opacity:1;stroke-width:0.244575"
@@ -90,9 +153,22 @@
            id="g7-7"
            transform="rotate(180,109.51511,69.08917)">
           <path
+             sodipodi:type="star"
              style="fill:#ffaaaa;fill-opacity:1;stroke-width:0.264583"
              id="path6-9"
+             inkscape:flatsided="true"
+             sodipodi:sides="3"
+             sodipodi:cx="68.81826"
+             sodipodi:cy="-1.3941207"
+             sodipodi:r1="40.566761"
+             sodipodi:r2="20.283381"
+             sodipodi:arg1="-1.5707963"
+             sodipodi:arg2="-0.52359882"
+             inkscape:rounded="0"
+             inkscape:randomized="2.7755576e-17"
              d="m 68.818261,-41.960882 35.131849,60.850143 -70.263696,-2e-6 z"
+             inkscape:transform-center-x="0.11673285"
+             inkscape:transform-center-y="-3.2747964"
              transform="matrix(0.56928407,0,0,0.32867632,63.20362,40.933929)" />
           <rect
              style="fill:#ffaaaa;fill-opacity:1;stroke-width:0.244575"
@@ -102,6 +178,37 @@
              x="96.534241"
              y="41.017563" />
         </g>
+      </g>
+    </g>
+    <g
+       inkscape:groupmode="layer"
+       id="layer3"
+       inkscape:label="Wild">
+      <g
+         id="g9"
+         transform="matrix(-0.26281175,0.98082678,-1.0115626,0.08850026,192.4488,-43.504466)">
+        <circle
+           style="fill:#ffffff;stroke-width:0.339581"
+           id="path1"
+           cx="102.38076"
+           cy="62.439213"
+           r="40" />
+        <path
+           style="fill:#ffcc00;stroke-width:0.297133"
+           d="M 106.13071,66.189351 V 97.237585 A 35,35 0 0 0 137.17946,66.189351 Z"
+           id="path8" />
+        <path
+           style="fill:#ff0000;stroke-width:0.297133"
+           d="M 67.582158,66.189351 A 35,35 0 0 0 98.630909,97.237585 V 66.189351 Z"
+           id="path7" />
+        <path
+           style="fill:#00d400;stroke-width:0.297133"
+           d="m 106.13071,27.6408 v 31.048234 h 31.04875 A 35,35 0 0 0 106.13071,27.6408 Z"
+           id="path4" />
+        <path
+           style="fill:#0055d4;stroke-width:0.297133"
+           d="M 98.630909,27.6408 A 35,35 0 0 0 67.582158,58.689034 h 31.048751 z"
+           id="path1-8" />
       </g>
     </g>
   </g>

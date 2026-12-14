@@ -129,3 +129,126 @@ static func update_local_token_pill(refs: Dictionary, visible_flag: bool, has_to
 	else:
 		lbl.text = "Return: %dt" % maxi(1, cooldown)
 		lbl.add_theme_color_override("font_color", Color(0.64, 0.70, 0.80))
+
+static func create_local_score_panel() -> Dictionary:
+	var panel := PanelContainer.new()
+	panel.visible = false
+	panel.offset_left = 26.0
+	panel.offset_top = 898.0
+	panel.offset_right = 228.0
+	panel.offset_bottom = 1044.0
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.08, 0.13, 0.20, 0.92)
+	sb.border_color = Color(0.32, 0.78, 0.96, 0.88)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(12)
+	panel.add_theme_stylebox_override("panel", sb)
+
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 10)
+	margin.add_theme_constant_override("margin_right", 10)
+	margin.add_theme_constant_override("margin_top", 8)
+	margin.add_theme_constant_override("margin_bottom", 8)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(margin)
+
+	var vbox := VBoxContainer.new()
+	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.add_theme_constant_override("separation", 5)
+	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_child(vbox)
+
+	var title_lbl := Label.new()
+	title_lbl.text = "SCORE RUSH"
+	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_lbl.add_theme_font_size_override("font_size", 14)
+	title_lbl.add_theme_color_override("font_color", Color(0.58, 0.88, 1.0, 0.92))
+	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(title_lbl)
+
+	var score_lbl := Label.new()
+	score_lbl.text = "0 / 500"
+	score_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	score_lbl.add_theme_font_size_override("font_size", 24)
+	score_lbl.add_theme_color_override("font_color", Color.WHITE)
+	score_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(score_lbl)
+
+	var progress := ProgressBar.new()
+	progress.custom_minimum_size = Vector2(0, 10)
+	progress.show_percentage = false
+	progress.min_value = 0.0
+	progress.max_value = 500.0
+	progress.value = 0.0
+	progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pb_bg := StyleBoxFlat.new()
+	pb_bg.bg_color = Color(0.05, 0.08, 0.13, 0.95)
+	pb_bg.set_corner_radius_all(5)
+	var pb_fill := StyleBoxFlat.new()
+	pb_fill.bg_color = Color(0.28, 0.84, 1.0, 0.96)
+	pb_fill.set_corner_radius_all(5)
+	progress.add_theme_stylebox_override("background", pb_bg)
+	progress.add_theme_stylebox_override("fill", pb_fill)
+	vbox.add_child(progress)
+
+	var combo_lbl := Label.new()
+	combo_lbl.text = "Combo: x1.0"
+	combo_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	combo_lbl.add_theme_font_size_override("font_size", 19)
+	combo_lbl.add_theme_color_override("font_color", ScorePopupFx.combo_color_for_mult(1.0))
+	combo_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(combo_lbl)
+
+	var dom_lbl := Label.new()
+	dom_lbl.visible = false
+	dom_lbl.text = "Domination: x1"
+	dom_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dom_lbl.add_theme_font_size_override("font_size", 14)
+	dom_lbl.add_theme_color_override("font_color", Color(1.0, 0.68, 0.25))
+	dom_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(dom_lbl)
+
+	return {
+		"panel": panel,
+		"score_label": score_lbl,
+		"progress": progress,
+		"combo_label": combo_lbl,
+		"dom_label": dom_lbl
+	}
+
+static func update_local_score_panel(
+	refs: Dictionary,
+	visible_flag: bool,
+	score_val: int,
+	target_val: int,
+	mult_val: float,
+	dom_streak: int
+) -> void:
+	if refs.is_empty():
+		return
+	var panel: PanelContainer = refs.get("panel")
+	if panel == null:
+		return
+	panel.visible = visible_flag
+	if not visible_flag:
+		return
+	var score_lbl: Label = refs.get("score_label")
+	var progress: ProgressBar = refs.get("progress")
+	var combo_lbl: Label = refs.get("combo_label")
+	var dom_lbl: Label = refs.get("dom_label")
+	var safe_target: int = maxi(1, target_val)
+	if score_lbl != null:
+		score_lbl.text = "%d / %d" % [score_val, safe_target]
+	if progress != null:
+		progress.max_value = float(safe_target)
+		progress.value = clampf(float(score_val), 0.0, float(safe_target))
+	if combo_lbl != null:
+		combo_lbl.text = "Combo: x%.1f" % mult_val
+		combo_lbl.add_theme_color_override("font_color", ScorePopupFx.combo_color_for_mult(mult_val))
+	if dom_lbl != null:
+		dom_lbl.visible = (dom_streak >= 1)
+		if dom_streak >= 1:
+			var next_bonus: int = ScoreRushBalance.get_domination_bonus_for_streak(dom_streak + 1)
+			dom_lbl.text = "Dom: x%d (next +%d)" % [dom_streak, next_bonus]

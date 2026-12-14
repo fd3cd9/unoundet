@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://vgqs8yfb133x"
-path="res://.godot/imported/card_icon_reverse.svg-e394615857cb8acc637efddbe78d8426.ctex"
+uid="uid://d3ubkr8ntlpa6"
+path="res://.godot/imported/image_1afa2155.png-0ac353acc760c8d5538f054ebc45dd4d.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/card_icon_reverse.svg"
-dest_files=["res://.godot/imported/card_icon_reverse.svg-e394615857cb8acc637efddbe78d8426.ctex"]
+source_file="res://public/assets/aistudio/image_1afa2155.png"
+dest_files=["res://.godot/imported/image_1afa2155.png-0ac353acc760c8d5538f054ebc45dd4d.ctex"]
 
 [params]
 
@@ -38,6 +38,3 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
-svg/scale=1.0
-editor/scale_with_editor_scale=false
-editor/convert_colors_with_editor_theme=false

@@ -3,6 +3,7 @@ extends Control
 
 signal craft_chosen(super_weight: int)
 signal change_hands_confirmed(card_id: String, target_id: int)
+signal plus8_target_confirmed(card_id: String, chosen_color: int, target_id: int)
 
 var _craft_panel: PanelContainer = null
 var _craft_header_lbl: Label = null
@@ -13,10 +14,14 @@ var _craft_choice_title: Label = null
 var _craft_choice_cards_box: HBoxContainer = null
 
 var _change_hands_panel: PanelContainer = null
+var _target_title_lbl: Label = null
+var _target_desc_lbl: Label = null
 var _change_hands_targets_box: VBoxContainer = null
 var _change_hands_confirm_btn: Button = null
 
+var _target_picker_mode: String = "change_hands"
 var _pending_change_card_id: String = ""
+var _pending_plus8_color: int = 1
 var _selected_change_target_id: int = 0
 
 func _ready() -> void:
@@ -133,19 +138,19 @@ func _build_ui() -> void:
 	chv.add_theme_constant_override("separation", 18)
 	chm.add_child(chv)
 
-	var ch_title := Label.new()
-	ch_title.text = "Change Hands — Choose Opponent"
-	ch_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ch_title.add_theme_font_size_override("font_size", 32)
-	chv.add_child(ch_title)
+	_target_title_lbl = Label.new()
+	_target_title_lbl.text = "Change Hands — Choose Opponent"
+	_target_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_target_title_lbl.add_theme_font_size_override("font_size", 32)
+	chv.add_child(_target_title_lbl)
 
-	var ch_desc := Label.new()
-	ch_desc.text = "Swap your entire hand with the selected opponent (table color stays unchanged)."
-	ch_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ch_desc.autowrap_mode = TextServer.AUTOWRAP_WORD
-	ch_desc.add_theme_font_size_override("font_size", 20)
-	ch_desc.add_theme_color_override("font_color", Color(0.78, 0.84, 0.92))
-	chv.add_child(ch_desc)
+	_target_desc_lbl = Label.new()
+	_target_desc_lbl.text = "Swap your entire hand with the selected opponent (table color stays unchanged)."
+	_target_desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_target_desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_target_desc_lbl.add_theme_font_size_override("font_size", 20)
+	_target_desc_lbl.add_theme_color_override("font_color", Color(0.78, 0.84, 0.92))
+	chv.add_child(_target_desc_lbl)
 
 	var ch_scroll := ScrollContainer.new()
 	ch_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -288,7 +293,7 @@ func _show_craft_choice_modal(choice_dict: Dictionary) -> void:
 			"weight": 17,
 			"name": "+8 Wild",
 			"req": "Requires Sum >= 21",
-			"desc": "Pick color, +8 &\nskip next player"
+			"desc": "Pick color, +8 &\nchoose target player"
 		}
 	]
 
@@ -349,11 +354,30 @@ func _on_craft_option_clicked(super_weight: int) -> void:
 	craft_chosen.emit(super_weight)
 
 func open_change_hands(engine: GameEngine, my_id: int, card_id: String) -> void:
+	_open_target_picker(engine, my_id, card_id, "change_hands", 1)
+
+func open_plus8_target(engine: GameEngine, my_id: int, card_id: String, chosen_color: int) -> void:
+	_open_target_picker(engine, my_id, card_id, "plus8", chosen_color)
+
+func _open_target_picker(engine: GameEngine, my_id: int, card_id: String, mode: String, chosen_color: int) -> void:
 	if engine == null:
 		return
+	_target_picker_mode = mode
 	_pending_change_card_id = card_id
+	_pending_plus8_color = chosen_color
 	_selected_change_target_id = 0
 	_clear_children(_change_hands_targets_box)
+
+	if _target_picker_mode == "plus8":
+		_change_hands_panel.add_theme_stylebox_override("panel", _make_modal_style(Color(0.88, 0.34, 0.92, 0.98)))
+		_target_title_lbl.text = "+8 Wild — Choose Target"
+		_target_desc_lbl.text = "Choose which opponent receives the +8 penalty (next turn moves to them)."
+		_change_hands_confirm_btn.text = "Send +8"
+	else:
+		_change_hands_panel.add_theme_stylebox_override("panel", _make_modal_style(Color(0.28, 0.56, 0.95, 0.98)))
+		_target_title_lbl.text = "Change Hands — Choose Opponent"
+		_target_desc_lbl.text = "Swap your entire hand with the selected opponent (table color stays unchanged)."
+		_change_hands_confirm_btn.text = "Confirm Swap"
 
 	for p in engine.players:
 		var pid: int = int(p.get("id", 0))
@@ -380,6 +404,7 @@ func close_change_hands() -> void:
 		_change_hands_panel.visible = false
 	_pending_change_card_id = ""
 	_selected_change_target_id = 0
+	_pending_plus8_color = 1
 
 func _on_change_target_clicked(target_id: int) -> void:
 	_selected_change_target_id = target_id
@@ -402,8 +427,13 @@ func _refresh_change_hands_selection() -> void:
 			child.add_theme_stylebox_override("pressed", sb)
 
 func _on_change_hands_confirm() -> void:
+	var mode: String = _target_picker_mode
 	var cid: String = _pending_change_card_id
+	var clr: int = _pending_plus8_color
 	var tid: int = _selected_change_target_id
 	close_change_hands()
 	if cid != "" and tid > 0:
-		change_hands_confirmed.emit(cid, tid)
+		if mode == "plus8":
+			plus8_target_confirmed.emit(cid, clr, tid)
+		else:
+			change_hands_confirmed.emit(cid, tid)

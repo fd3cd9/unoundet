@@ -105,12 +105,15 @@ static func create_opponent_panel(
 	craft_stack: Array,
 	show_trade_token: bool = false,
 	has_trade_token: bool = true,
-	token_cooldown: int = 0
+	token_cooldown: int = 0,
+	score_info: Dictionary = {}
 ) -> PanelContainer:
 	_ensure_styles()
 
+	var show_score: bool = bool(score_info.get("enabled", false))
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(316, 128)
+	panel.custom_minimum_size = Vector2(316, 134 if (show_score and show_craft_info) else 128)
+	panel.set_meta("player_id", int(p.get("id", 0)))
 
 	var sb := StyleBoxFlat.new()
 	if is_turn:
@@ -128,14 +131,14 @@ static func create_opponent_panel(
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 10)
 	margin.add_theme_constant_override("margin_right", 10)
-	margin.add_theme_constant_override("margin_top", 8)
-	margin.add_theme_constant_override("margin_bottom", 8)
+	margin.add_theme_constant_override("margin_top", 6 if show_score else 8)
+	margin.add_theme_constant_override("margin_bottom", 6 if show_score else 8)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(margin)
 
 	var vbox := VBoxContainer.new()
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 6)
+	vbox.add_theme_constant_override("separation", 4 if show_score else 6)
 	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margin.add_child(vbox)
 
@@ -153,7 +156,7 @@ static func create_opponent_panel(
 
 	var name_lbl := Label.new()
 	name_lbl.text = "%s%s%s%s%s" % [str(p.get("name", "Player")), bot_str, active_str, offline_str, rank_str]
-	name_lbl.add_theme_font_size_override("font_size", 21 if show_craft_info else 23)
+	name_lbl.add_theme_font_size_override("font_size", 20 if (show_craft_info or show_score) else 23)
 	name_lbl.add_theme_color_override("font_color", Color(1.0, 0.95, 0.6) if is_turn else Color.WHITE)
 	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -165,6 +168,40 @@ static func create_opponent_panel(
 	if show_trade_token and finished_rank <= 0:
 		var t_badge := TradeTokenBadge.new(has_trade_token, token_cooldown, Vector2(24, 24))
 		header_row.add_child(t_badge)
+
+	if show_score:
+		var score_val: int = int(score_info.get("score", 0))
+		var target_val: int = maxi(1, int(score_info.get("target", 500)))
+		var mult_val: float = float(score_info.get("mult", 1.0))
+		var dom_streak: int = int(score_info.get("dom_streak", 0))
+
+		var score_row := HBoxContainer.new()
+		score_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		score_row.add_theme_constant_override("separation", 8)
+		score_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vbox.add_child(score_row)
+
+		var sc_lbl := Label.new()
+		sc_lbl.text = "%d / %d pts" % [score_val, target_val]
+		sc_lbl.add_theme_font_size_override("font_size", 18)
+		sc_lbl.add_theme_color_override("font_color", Color(0.78, 0.94, 1.0))
+		sc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		score_row.add_child(sc_lbl)
+
+		var combo_lbl := Label.new()
+		combo_lbl.text = "x%.1f" % mult_val
+		combo_lbl.add_theme_font_size_override("font_size", 18)
+		combo_lbl.add_theme_color_override("font_color", ScorePopupFx.combo_color_for_mult(mult_val))
+		combo_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		score_row.add_child(combo_lbl)
+
+		if dom_streak >= 1:
+			var dom_lbl := Label.new()
+			dom_lbl.text = "DOM x%d" % dom_streak
+			dom_lbl.add_theme_font_size_override("font_size", 15)
+			dom_lbl.add_theme_color_override("font_color", Color(1.0, 0.65, 0.25))
+			dom_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			score_row.add_child(dom_lbl)
 
 	if finished_rank > 0:
 		var fin_lbl := Label.new()
@@ -191,7 +228,7 @@ static func create_opponent_panel(
 		var csum: int = 0
 		for slot_idx in range(3):
 			var slot := PanelContainer.new()
-			slot.custom_minimum_size = Vector2(24, 30)
+			slot.custom_minimum_size = Vector2(22, 26) if show_score else Vector2(24, 30)
 			slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			if slot_idx < craft_stack.size():
@@ -202,7 +239,7 @@ static func create_opponent_panel(
 				digit_lbl.text = str(cc.weight)
 				digit_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				digit_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-				digit_lbl.add_theme_font_size_override("font_size", 17)
+				digit_lbl.add_theme_font_size_override("font_size", 16 if show_score else 17)
 				digit_lbl.add_theme_color_override("font_color", Color.WHITE)
 				digit_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
 				digit_lbl.add_theme_constant_override("shadow_offset_x", 1)
@@ -217,7 +254,7 @@ static func create_opponent_panel(
 			var sum_lbl := Label.new()
 			sum_lbl.text = "(%d)" % csum
 			sum_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			sum_lbl.add_theme_font_size_override("font_size", 18)
+			sum_lbl.add_theme_font_size_override("font_size", 17 if show_score else 18)
 			sum_lbl.add_theme_color_override("font_color", Color(0.88, 0.78, 1.0, 0.95))
 			sum_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			craft_row.add_child(sum_lbl)

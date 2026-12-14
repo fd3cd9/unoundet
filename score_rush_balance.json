@@ -1,0 +1,17 @@
+{
+	"target_score_options": [300, 500, 750, 1000],
+	"default_target_score": 500,
+	"number_base_points": 10,
+	"basic_action_points": 20,
+	"basic_action_weights": [10, 11, 13],
+	"wild_tempo_points": 30,
+	"wild_tempo_weights": [12, 14],
+	"purple_craft_slot_points": 25,
+	"supercard_play_points": 50,
+	"supercard_weights": [15, 16, 17],
+	"color_stack_bonus_per_discarded_card": 0,
+	"combo_multipliers": [1.0, 1.2, 1.5, 1.8, 2.0],
+	"empty_hand_bonus": 100,
+	"domination_control_weights": [11, 13, 14, 17],
+	"domination_bonuses": [15, 30, 50]
+}

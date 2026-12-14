@@ -11,17 +11,21 @@ const SFX_POOL_SIZE := 6
 const APPEARANCE_CONFIG_PATH := "user://uno_appearance.cfg"
 const WEB_STORAGE_KEY := "uno_appearance_settings"
 
+signal card_tilt_setting_changed(enabled: bool)
+
 const DEFAULT_BG_PATH := ""
 const DEFAULT_BG_COLOR := Color(0.18, 0.21, 0.26, 1.0)
 const DEFAULT_BRIGHTNESS := 0.85
 const DEFAULT_BLUR := 0.0
 const DEFAULT_SFX_VOLUME := 0.8
+const DEFAULT_CARD_TILT := true
 
 var bg_path: String = DEFAULT_BG_PATH
 var bg_color: Color = DEFAULT_BG_COLOR
 var bg_brightness: float = DEFAULT_BRIGHTNESS
 var bg_blur: float = DEFAULT_BLUR
 var sfx_volume: float = DEFAULT_SFX_VOLUME
+var card_tilt_enabled: bool = DEFAULT_CARD_TILT
 
 var _bg_layer: CanvasLayer
 var _bg_color_rect: ColorRect
@@ -29,6 +33,7 @@ var _bg_tex_rect: TextureRect
 var _bg_shader_mat: ShaderMaterial
 
 var _ui_layer: CanvasLayer
+var _fullscreen_button: Button
 var _gear_button: Button
 var _modal_backdrop: ColorRect
 var _modal_panel: PanelContainer
@@ -41,6 +46,7 @@ var _blur_slider: HSlider
 var _blur_val_lbl: Label
 var _volume_slider: HSlider
 var _volume_val_lbl: Label
+var _tilt_toggle_btn: Button
 
 var _sfx_pool: Array[AudioStreamPlayer] = []
 var _sfx_pool_idx: int = 0
@@ -183,6 +189,42 @@ func _build_settings_ui_layer() -> void:
 	root_ctrl.theme = ui_theme
 	_ui_layer.add_child(root_ctrl)
 
+	var sb_norm := StyleBoxFlat.new()
+	sb_norm.bg_color = Color(0.14, 0.16, 0.22, 0.88)
+	sb_norm.border_color = Color(0.42, 0.48, 0.60, 0.85)
+	sb_norm.set_border_width_all(2)
+	sb_norm.set_corner_radius_all(12)
+	var sb_hov := StyleBoxFlat.new()
+	sb_hov.bg_color = Color(0.22, 0.26, 0.34, 0.96)
+	sb_hov.border_color = Color(0.95, 0.82, 0.22, 0.95)
+	sb_hov.set_border_width_all(2)
+	sb_hov.set_corner_radius_all(12)
+
+	# Top-right Fullscreen Button (directly left of Gear button)
+	_fullscreen_button = Button.new()
+	_fullscreen_button.name = "GlobalFullscreenBtn"
+	_fullscreen_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_fullscreen_button.offset_left = -156.0
+	_fullscreen_button.offset_top = 20.0
+	_fullscreen_button.offset_right = -92.0
+	_fullscreen_button.offset_bottom = 84.0
+	_fullscreen_button.focus_mode = Control.FOCUS_NONE
+	_fullscreen_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_fullscreen_button.tooltip_text = "Toggle Fullscreen"
+	_fullscreen_button.add_theme_stylebox_override("normal", sb_norm)
+	_fullscreen_button.add_theme_stylebox_override("hover", sb_hov)
+	_fullscreen_button.add_theme_stylebox_override("pressed", sb_hov)
+	_fullscreen_button.pressed.connect(_on_toggle_fullscreen_pressed)
+
+	var fs_icon := FullscreenCornerIcon.new(Vector2(34, 34))
+	fs_icon.set_anchors_preset(Control.PRESET_CENTER)
+	fs_icon.offset_left = -17.0
+	fs_icon.offset_top = -17.0
+	fs_icon.offset_right = 17.0
+	fs_icon.offset_bottom = 17.0
+	_fullscreen_button.add_child(fs_icon)
+	root_ctrl.add_child(_fullscreen_button)
+
 	# Top-right Gear Button
 	_gear_button = Button.new()
 	_gear_button.name = "GlobalSettingsGearBtn"
@@ -194,17 +236,6 @@ func _build_settings_ui_layer() -> void:
 	_gear_button.focus_mode = Control.FOCUS_NONE
 	_gear_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_gear_button.tooltip_text = "Appearance & Sound Settings"
-
-	var sb_norm := StyleBoxFlat.new()
-	sb_norm.bg_color = Color(0.14, 0.16, 0.22, 0.88)
-	sb_norm.border_color = Color(0.42, 0.48, 0.60, 0.85)
-	sb_norm.set_border_width_all(2)
-	sb_norm.set_corner_radius_all(12)
-	var sb_hov := StyleBoxFlat.new()
-	sb_hov.bg_color = Color(0.22, 0.26, 0.34, 0.96)
-	sb_hov.border_color = Color(0.95, 0.82, 0.22, 0.95)
-	sb_hov.set_border_width_all(2)
-	sb_hov.set_corner_radius_all(12)
 	_gear_button.add_theme_stylebox_override("normal", sb_norm)
 	_gear_button.add_theme_stylebox_override("hover", sb_hov)
 	_gear_button.add_theme_stylebox_override("pressed", sb_hov)
@@ -233,9 +264,9 @@ func _build_settings_ui_layer() -> void:
 	_modal_panel.visible = false
 	_modal_panel.set_anchors_preset(Control.PRESET_CENTER)
 	_modal_panel.offset_left = -440.0
-	_modal_panel.offset_top = -350.0
+	_modal_panel.offset_top = -390.0
 	_modal_panel.offset_right = 440.0
-	_modal_panel.offset_bottom = 350.0
+	_modal_panel.offset_bottom = 390.0
 	_modal_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 
 	var panel_sb := StyleBoxFlat.new()
@@ -254,7 +285,7 @@ func _build_settings_ui_layer() -> void:
 	_modal_panel.add_child(margin)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 22)
+	vbox.add_theme_constant_override("separation", 18)
 	margin.add_child(vbox)
 
 	var header := Label.new()
@@ -317,6 +348,23 @@ func _build_settings_ui_layer() -> void:
 	_volume_val_lbl = vol_res["val_label"]
 	_volume_slider.value_changed.connect(_on_volume_changed)
 
+	# Card 3D tilt toggle
+	var tilt_row := HBoxContainer.new()
+	tilt_row.add_theme_constant_override("separation", 16)
+	vbox.add_child(tilt_row)
+
+	var tilt_lbl := Label.new()
+	tilt_lbl.text = "Card 3D Tilt Animation:"
+	tilt_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tilt_row.add_child(tilt_lbl)
+
+	_tilt_toggle_btn = Button.new()
+	_tilt_toggle_btn.custom_minimum_size = Vector2(210, 50)
+	_tilt_toggle_btn.focus_mode = Control.FOCUS_NONE
+	_tilt_toggle_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_tilt_toggle_btn.pressed.connect(_on_card_tilt_toggled)
+	tilt_row.add_child(_tilt_toggle_btn)
+
 	# Bottom actions
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -360,8 +408,23 @@ func _on_toggle_fullscreen_pressed() -> void:
 	var mode := DisplayServer.window_get_mode()
 	if mode == DisplayServer.WINDOW_MODE_FULLSCREEN or mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		if OS.has_feature("web"):
+			JavaScriptBridge.eval("try { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function(){}); if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); setTimeout(function(){ window.dispatchEvent(new Event('resize')); }, 120); } catch (e) {}", true)
 	else:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		if OS.has_feature("web"):
+			JavaScriptBridge.eval("try { var el = document.documentElement; if (!document.fullscreenElement) { var fn = el.requestFullscreen || el.webkitRequestFullscreen; if (fn) { Promise.resolve(fn.call(el)).then(function(){ try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(function(){}); } catch (e) {} }).catch(function(){}); } } else { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(function(){}); } setTimeout(function(){ window.dispatchEvent(new Event('resize')); }, 150); } catch (e) {}", true)
+
+func request_web_fullscreen_if_mobile() -> void:
+	if not OS.has_feature("web"):
+		return
+	var is_mob: Variant = JavaScriptBridge.eval("/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)", true)
+	if not bool(is_mob):
+		return
+	var mode := DisplayServer.window_get_mode()
+	if mode != DisplayServer.WINDOW_MODE_FULLSCREEN and mode != DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	JavaScriptBridge.eval("try { var el = document.documentElement; if (!document.fullscreenElement) { var fn = el.requestFullscreen || el.webkitRequestFullscreen; if (fn) { Promise.resolve(fn.call(el)).then(function(){ try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(function(){}); } catch (e) {} }).catch(function(){}); } } setTimeout(function(){ window.dispatchEvent(new Event('resize')); }, 150); } catch (e) {}", true)
 
 func _create_slider_row(title_txt: String, min_v: float, max_v: float, step_v: float) -> Dictionary:
 	var row := VBoxContainer.new()
@@ -478,12 +541,32 @@ func _sync_ui_from_state() -> void:
 	_blur_slider.value = bg_blur
 	_volume_slider.value = sfx_volume
 	_update_value_labels()
+	_update_tilt_toggle_visual()
 	_syncing_ui = false
 
 func _update_value_labels() -> void:
 	_brightness_val_lbl.text = "%d%%" % int(round(bg_brightness * 100.0))
 	_blur_val_lbl.text = "%.1f px" % bg_blur
 	_volume_val_lbl.text = "%d%%" % int(round(sfx_volume * 100.0))
+
+func _update_tilt_toggle_visual() -> void:
+	if _tilt_toggle_btn == null:
+		return
+	_tilt_toggle_btn.text = "Enabled" if card_tilt_enabled else "Disabled"
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.14, 0.44, 0.28, 0.96) if card_tilt_enabled else Color(0.20, 0.22, 0.28, 0.94)
+	sb.border_color = Color(0.38, 0.85, 0.56, 0.95) if card_tilt_enabled else Color(0.45, 0.48, 0.58, 0.85)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(10)
+	var sb_hov := StyleBoxFlat.new()
+	sb_hov.bg_color = sb.bg_color.lightened(0.12)
+	sb_hov.border_color = sb.border_color.lightened(0.15)
+	sb_hov.set_border_width_all(2)
+	sb_hov.set_corner_radius_all(10)
+	_tilt_toggle_btn.add_theme_stylebox_override("normal", sb)
+	_tilt_toggle_btn.add_theme_stylebox_override("hover", sb_hov)
+	_tilt_toggle_btn.add_theme_stylebox_override("pressed", sb_hov)
+	_tilt_toggle_btn.add_theme_color_override("font_color", Color.WHITE)
 
 func _on_bg_selected(index: int) -> void:
 	if _syncing_ui:
@@ -523,12 +606,22 @@ func _on_volume_changed(val: float) -> void:
 	_update_value_labels()
 	_schedule_save()
 
+func _on_card_tilt_toggled() -> void:
+	if _syncing_ui:
+		return
+	card_tilt_enabled = not card_tilt_enabled
+	_update_tilt_toggle_visual()
+	card_tilt_setting_changed.emit(card_tilt_enabled)
+	_save_settings_now()
+
 func _on_reset_pressed() -> void:
 	bg_path = DEFAULT_BG_PATH
 	bg_color = DEFAULT_BG_COLOR
 	bg_brightness = DEFAULT_BRIGHTNESS
 	bg_blur = DEFAULT_BLUR
 	sfx_volume = DEFAULT_SFX_VOLUME
+	card_tilt_enabled = DEFAULT_CARD_TILT
+	card_tilt_setting_changed.emit(card_tilt_enabled)
 	_apply_background_settings()
 	_sync_ui_from_state()
 	_save_settings_now()
@@ -573,7 +666,8 @@ func _save_settings_now() -> void:
 		"bg_color": bg_color.to_html(false),
 		"bg_brightness": bg_brightness,
 		"bg_blur": bg_blur,
-		"sfx_volume": sfx_volume
+		"sfx_volume": sfx_volume,
+		"card_tilt_enabled": card_tilt_enabled
 	}
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval(
@@ -588,6 +682,7 @@ func _save_settings_now() -> void:
 	cfg.set_value("appearance", "bg_color", bg_color.to_html(false))
 	cfg.set_value("appearance", "bg_brightness", bg_brightness)
 	cfg.set_value("appearance", "bg_blur", bg_blur)
+	cfg.set_value("appearance", "card_tilt_enabled", card_tilt_enabled)
 	cfg.set_value("audio", "sfx_volume", sfx_volume)
 	cfg.save(APPEARANCE_CONFIG_PATH)
 
@@ -607,6 +702,7 @@ func _load_settings() -> void:
 				bg_brightness = clampf(float(d.get("bg_brightness", DEFAULT_BRIGHTNESS)), 0.10, 1.0)
 				bg_blur = clampf(float(d.get("bg_blur", DEFAULT_BLUR)), 0.0, 24.0)
 				sfx_volume = clampf(float(d.get("sfx_volume", DEFAULT_SFX_VOLUME)), 0.0, 1.0)
+				card_tilt_enabled = bool(d.get("card_tilt_enabled", DEFAULT_CARD_TILT))
 				loaded_from_web = true
 
 	if not loaded_from_web:
@@ -616,7 +712,42 @@ func _load_settings() -> void:
 			bg_color = Color.html(str(cfg.get_value("appearance", "bg_color", DEFAULT_BG_COLOR.to_html(false))))
 			bg_brightness = clampf(float(cfg.get_value("appearance", "bg_brightness", DEFAULT_BRIGHTNESS)), 0.10, 1.0)
 			bg_blur = clampf(float(cfg.get_value("appearance", "bg_blur", DEFAULT_BLUR)), 0.0, 24.0)
+			card_tilt_enabled = bool(cfg.get_value("appearance", "card_tilt_enabled", DEFAULT_CARD_TILT))
 			sfx_volume = clampf(float(cfg.get_value("audio", "sfx_volume", DEFAULT_SFX_VOLUME)), 0.0, 1.0)
 
 	if bg_path != "" and not ResourceLoader.exists(bg_path):
 		bg_path = DEFAULT_BG_PATH
+
+class FullscreenCornerIcon:
+	extends Control
+
+	var icon_color: Color = Color(0.92, 0.94, 0.98, 1.0)
+
+	func _init(p_size: Vector2 = Vector2(34, 34), p_color: Color = Color(0.92, 0.94, 0.98, 1.0)) -> void:
+		custom_minimum_size = p_size
+		size = p_size
+		icon_color = p_color
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		var pad: float = minf(w, h) * 0.16
+		var arm: float = minf(w, h) * 0.26
+		var sw: float = maxf(2.6, minf(w, h) * 0.10)
+		var l: float = pad
+		var t: float = pad
+		var r: float = w - pad
+		var b: float = h - pad
+		# Top-left
+		draw_line(Vector2(l, t + arm), Vector2(l, t), icon_color, sw, true)
+		draw_line(Vector2(l, t), Vector2(l + arm, t), icon_color, sw, true)
+		# Top-right
+		draw_line(Vector2(r - arm, t), Vector2(r, t), icon_color, sw, true)
+		draw_line(Vector2(r, t), Vector2(r, t + arm), icon_color, sw, true)
+		# Bottom-left
+		draw_line(Vector2(l, b - arm), Vector2(l, b), icon_color, sw, true)
+		draw_line(Vector2(l, b), Vector2(l + arm, b), icon_color, sw, true)
+		# Bottom-right
+		draw_line(Vector2(r - arm, b), Vector2(r, b), icon_color, sw, true)
+		draw_line(Vector2(r, b), Vector2(r, b - arm), icon_color, sw, true)

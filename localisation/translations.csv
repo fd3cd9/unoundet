@@ -1,0 +1,300 @@
+keys;ru;en
+GAME_TITLE;Uno_Undete;Uno_Undete
+MENU_PLAY_ONLINE;Играть онлайн;Play online
+MENU_PLAY_OFFLINE;Играть оффлайн;Play offline
+MENU_OFFLINE_RULES;Правила оффлайна;Offline Rules
+MENU_OFFLINE_RULES_HEADER;Режим и правила оффлайна;Offline Mode & Rules
+MENU_BOTS_COUNT;Количество ботов (1-3):;Bots count (1-3):
+UI_SAVE_AND_CLOSE;Сохранить и закрыть;Save & Close
+UI_BACK;Назад;Back
+UI_PASTE;Вставить;Paste
+UI_DEFAULT;По умолчанию;Default
+UI_MENU;Меню;Menu
+UI_LEAVE;Выйти;Leave
+UI_PASS;Пас;Pass
+UI_UNO_BTN;Уно!;Uno!
+UI_TRADE_BTN;Обмен;Trade
+UI_RETURN_TRADE_BTN;"Вернуть
+обмен";"Return
+trade"
+UI_DRAW_DECK_BTN;"Взять
+карту";"Draw
+Deck"
+UI_CANCEL;Отмена;Cancel
+UI_RESET;Сброс;Reset
+UI_ERROR_FMT;Ошибка: %s;Error: %s
+PLAYER_DEFAULT_NAME;Игрок;Player
+PLAYER_YOU_DEFAULT;Вы;You
+PLAYER_OPPONENT_DEFAULT;Соперник;Opponent
+PLAYER_BOT_FMT;Бот %d;Bot %d
+TAG_HOST; (Хост); (Host)
+TAG_YOU; [Вы]; [You]
+TAG_OFFLINE; [Оффлайн]; [Offline]
+TAG_BOT; [Бот]; [Bot]
+TAG_BOT_PARENS; (Бот); (Bot)
+TAG_TURN; [ХОД]; [TURN]
+ONLINE_NICK_LABEL;Ник:;Nick:
+ONLINE_NICK_PLACEHOLDER;Введите никнейм;Enter nickname
+ONLINE_PROMPT_NICK;Введите никнейм:;Enter nickname:
+ONLINE_RELAY_LABEL;Сервер:;Relay:
+ONLINE_STATUS_INTRO;Создайте комнату или войдите по 4-буквенному коду.;Create a room or join with a 4-letter room code.
+ONLINE_ROOM_ACCESS;Доступ к комнате;Room Access
+ONLINE_CREATE_ROOM;Создать комнату;Create Room
+ONLINE_ROOM_CODE_PLACEHOLDER;Код комнаты;Room code
+ONLINE_COPY_LINK;Копировать ссылку;Copy Link
+ONLINE_ENTER_CODE_PLACEHOLDER;Введите код комнаты (напр. ABCD);Enter room code (e.g. ABCD)
+ONLINE_PROMPT_CODE;Введите 4-буквенный код комнаты:;Enter 4-letter room code:
+ONLINE_PROMPT_SERVER;Введите адрес relay-сервера (wss://...):;Enter relay server URL (wss://...):
+ONLINE_PROMPT_PASTE_SERVER;Вставьте адрес relay-сервера (wss://...):;Paste relay server URL (wss://...):
+ONLINE_JOIN_ROOM;Войти в комнату;Join Room
+ONLINE_PLAYERS_HEADER;Игроки в комнате (макс. 4);Players in Room (max 4)
+ONLINE_NO_PLAYERS;В комнате пока никого нет;No players in room yet
+ONLINE_START_MATCH;Начать матч;Start Match
+ONLINE_RULES_HEADER;Режим игры и правила;Game Mode & Rules
+ONLINE_BOTS_IN_ROOM;Боты в комнате:;Bots in Room:
+ONLINE_HOST_CONTROLS_RULES;Правила меняет хост;Host controls rules
+ONLINE_INVITE_DETECTED;Найден код приглашения: %s. Нажмите «Войти в комнату».;Invite code detected: %s. Click Join Room to enter.
+ONLINE_ACTIVE_MATCH_DETECTED;Найден активный матч %s. Переподключение...;Active match %s detected. Reconnecting...
+ONLINE_ERR_EMPTY_URL;Сначала введите адрес сервера или нажмите «По умолчанию» (%s).;Enter relay server URL first or click Default (%s).
+ONLINE_CONNECTING_NORM;Подключение по WebSocket к %s (из '%s')...;Connecting via WebSocket to %s (from '%s')...
+ONLINE_CONNECTING;Подключение к %s...;Connecting to %s...
+ONLINE_CREATING_ROOM;Создание комнаты на %s...;Creating room on %s...
+ONLINE_JOINING_ROOM;Вход в комнату %s на %s...;Joining room %s on %s...
+ONLINE_REJOINING_MATCH;Возврат в активный матч %s...;Rejoining active match %s...
+ONLINE_ROOM_CREATED;Комната %s создана! Поделитесь кодом или ссылкой с друзьями.;Room %s created! Share code or link with friends.
+ONLINE_JOINED_DUP_NICK;Вы вошли в комнату %s как %s (дубликат ника). Ожидание хоста...;Joined room %s as %s (duplicate nick). Waiting for host...
+ONLINE_JOINED_WAIT;Вы вошли в комнату %s. Ожидание старта от хоста...;Joined room %s. Waiting for host to start...
+ONLINE_REJOINED;Вы вернулись в комнату %s.;Rejoined room %s.
+ONLINE_SESSION_CLEARED;%s (сессия очищена).;%s (session cleared).
+ONLINE_ERR_EMPTY_CODE;Сначала введите 4-значный код комнаты.;Enter a 4-character room code first.
+ONLINE_CLIPBOARD_EMPTY;Буфер обмена пуст. Введите адрес или нажмите «По умолчанию».;Clipboard is empty. Type URL or click Default.
+ONLINE_URL_PASTED;Адрес сервера вставлен: %s;Server URL pasted: %s
+ONLINE_DEFAULT_SELECTED;Выбран сервер по умолчанию: %s;Default relay server selected: %s
+ONLINE_NO_ROOM_YET;Сначала создайте комнату или войдите в неё.;Create or join a room first.
+ONLINE_INVITE_COPIED;Ссылка скопирована: %s;Invite copied: %s
+ONLINE_INVITE_MANUAL;Скопируйте из окна или передайте код: %s;Copy from prompt or share code: %s
+ONLINE_NEED_2_PLAYERS;Для старта нужно минимум 2 игрока (или добавьте бота).;Need at least 2 players (or add a bot) to start.
+ONLINE_ERR_NOT_CONNECTED;Нет подключения к серверу. Возврат в меню...;Not connected to relay server. Returning...
+ONLINE_SYNCING_MATCH;Синхронизация матча с хостом...;Syncing match state from host...
+ONLINE_NOW_HOST;Теперь вы хост комнаты!;You are now the room host!
+ONLINE_RECONNECTING_WAIT;Переподключение... подождите.;Reconnecting... please wait.
+ONLINE_PEER_LOST;%s потерял соединение (ждём до 3 мин для возврата)...;%s lost connection (waiting up to 3m to reconnect)...
+ONLINE_PEER_RECONNECTED;%s переподключился!;%s reconnected!
+ONLINE_PEER_LEFT;%s покинул матч.;%s left the match.
+ONLINE_RECONNECTING_ERR;Переподключение (%s)...;Reconnecting (%s)...
+ONLINE_NETWORK_ERR;Ошибка сети: %s;Network error: %s
+ONLINE_ERR_RETURNING;%s. Возврат в меню...;%s. Returning to menu...
+ONLINE_CONN_LOST;Соединение потеряно во время матча.;Connection lost during match.
+ONLINE_RETURNING_MENU;%s Возврат в меню...;%s Returning to menu...
+ONLINE_RECONNECT_ATTEMPT;Связь потеряна. Переподключение к %s (попытка %d)...;Connection lost. Reconnecting to %s (attempt %d)...
+ONLINE_REJOINING_ROOM;Подключено. Возврат в комнату %s...;Connected. Rejoining room %s...
+ONLINE_MATCH_ENDED;Матч в комнате %s уже завершился. Возврат в комнату...;Match in room %s already ended. Returning to room...
+ONLINE_RECONNECTED_ROOM;Вы переподключились к комнате %s!;Reconnected to room %s!
+NET_CONNECTED_TO;Подключено к %s;Connected to %s
+NET_RECONNECTING_MATCH;Переподключение к матчу %s...;Reconnecting to active match %s...
+NET_DISCONNECTED;Отключено от сервера.;Disconnected from relay server.
+NET_ERR_EMPTY_URL;Адрес relay-сервера пуст.;Relay server URL is empty.
+NET_ERR_CONNECT_FAILED;Не удалось подключиться к '%s' (код %d);Failed to connect to '%s' (code %d)
+NET_ERR_SEND_LOST;Соединение потеряно при отправке данных.;Connection lost while sending data.
+NET_ERR_UNREACHABLE;Не удаётся подключиться к серверу %s;Unable to reach relay server at %s
+NET_ERR_TIMEOUT;Время ожидания истекло (нет ответа от сервера).;Connection timed out (no response from server).
+NET_ERR_CLOSED_CODE;Отключено от сервера (код %d).;Disconnected from relay server (code %d).
+NET_PROMPT_COPY_INVITE;Скопируйте приглашение (Ctrl+C):;Copy invite (Ctrl+C):
+NET_ERR_UNKNOWN;Неизвестная ошибка;Unknown error
+MODE_UNDETE_NAME;UNO Undete;UNO Undete
+MODE_UNDETE_DESC;Быстрый тактический режим с открытым рынком, обменами и балансом +4.;Fast tactical mode with open market, trades & +4 balance.
+MODE_CLASSIC_NAME;UNO Классика;UNO Classic
+MODE_CLASSIC_DESC;Классические правила колоды UNO. При желании включите доп. правила.;Classic UNO deck rules. Enable extra rules if desired.
+MODE_SUPER_CRAFT_NAME;Super Craft Undete;Super Craft Undete
+MODE_SUPER_CRAFT_DESC;UNO Undete + фиолетовые карты крафта для «Обмена руками», «Сброса цвета» и +8.;UNO Undete + purple craft cards forged into Change Hands, Color Stack & +8.
+RULE_OPEN_MARKET_TITLE;Открытый рынок;Open Market
+RULE_OPEN_MARKET_DESC;3 открытые карты на рынке вместо закрытой колоды;3 face-up market cards instead of blind deck
+RULE_BLIND_TRADE_TITLE;Слепой обмен;Blind Trade
+RULE_BLIND_TRADE_DESC;Обмен незаблокированными картами + 1 жетон возврата (перезарядка: 3 ваших хода или принятый обмен);Swap unlocked cards + 1 Return token (3 of your turns or accept trade to recharge)
+RULE_PLUS4_BALANCE_TITLE;Баланс +4;+4 Balance
+RULE_PLUS4_BALANCE_DESC;Без +4 в стартовой руке, при доборе штрафа от +4 и при мгновенном пополнении;No +4 in start hand, +4 draw penalty, or immediate +4 refill
+RULE_STACKING_TITLE;Суммирование +2 / +4 / +8;Sum +2 / +4 / +8
+RULE_STACKING_DESC;Складывать штрафы +2 / +4 / +8 и переводить на следующего игрока;Stack +2 / +4 / +8 penalties onto the next player
+RULE_INSTANT_REFILL_TITLE;Мгновенное пополнение (+2);Instant Refill (+2)
+RULE_INSTANT_REFILL_DESC;Сразу заполнять слот рынка при наборе штрафа +2;Refill each market slot immediately during +2 penalty
+RULE_SUPER_CRAFT_TITLE;Фиолетовый крафт и суперкарты;Purple Craft & Supercards
+RULE_SUPER_CRAFT_DESC;7-я фиолетовая карта (3-6), каждая 8-я на рынке, скрафтите 3 в суперкарту;7th purple card (3-6), every 8th market card, craft 3 into Supercards
+RULES_GAME_MODE;Режим игры:;Game Mode:
+RULES_OPTIONAL_HDR;Дополнительные правила (выкл. по умолчанию):;Optional Rules (off by default):
+RULES_BASE_HDR;Базовые правила (всегда ВКЛ):;Base Rules (Always ON):
+RULES_NONE_LOCKED;Стандартные правила UNO (нет фиксированных правил);Standard UNO rules (no locked modifiers)
+RULES_BASE_ITEM_FMT;[ВКЛ] %s — %s;[ON] %s — %s
+COLOR_RED;Красный;Red
+COLOR_BLUE;Синий;Blue
+COLOR_GREEN;Зелёный;Green
+COLOR_YELLOW;Жёлтый;Yellow
+COLOR_PURPLE;Фиолетовый;Purple
+CARD_REVERSE;Реверс;Reverse
+CARD_SHORT_REV;Рев;Rev
+CARD_BLOCK;Блок;Block
+CARD_WILD;Дикая;Wild
+CARD_CHANGE_HANDS;Обмен руками;Change Hands
+CARD_COLOR_STACK;Сброс цвета;Color Stack
+CARD_PLUS8_WILD;+8 Дикая;+8 Wild
+CARD_CHANGE_HANDS_MULTILINE;"ОБМЕН
+РУКАМИ";"CHANGE
+HANDS"
+CARD_COLOR_STACK_MULTILINE;"СБРОС
+ЦВЕТА";"COLOR
+STACK"
+CARD_TAG_CRAFT;КРАФТ;CRAFT
+CARD_TAG_LOCK;[Блок];[Lock]
+HUD_YOUR_TURN;>> ВАШ ХОД! <<%s;>> YOUR TURN! <<%s
+HUD_PENALTY_PROGRESS;"
+Штраф: +%d (%d/%d)";"
+Penalty: +%d (%d/%d)"
+HUD_PENALTY_SIMPLE;"
+Штраф: +%d";"
+Penalty: +%d"
+HUD_PURPLE_NEXT;Фиолет.: СЛЕД.!;Purple: NEXT!
+HUD_PURPLE_IN_FMT;Фиолет. через: %d;Purple in: %d
+HUD_RETURN_READY;Возврат: 1/1;Return: 1/1
+HUD_RETURN_COOLDOWN_FMT;Возврат: %d х.;Return: %dt
+HUD_EVENTS_TITLE;События;Events
+HUD_UNO_TAG;УНО!;UNO!
+HUD_FINISHED_RANK;Финиш #%d;Finished #%d
+TOOLTIP_TOKEN_READY;Жетон возврата обмена готов (1/1);Return Trade token ready (1/1)
+TOOLTIP_TOKEN_COOLDOWN;Жетон возврата потрачен (осталось ваших ходов: %d, либо примите обмен);Return Trade token empty (%d of your turns to recharge, or accept a trade)
+TOOLTIP_TOKEN_EMPTY;Жетон возврата пуст;Return Trade token empty
+TRADE_OFFER_TITLE;Слепой обмен — выберите соперника и карту;Blind Trade - Select Opponent & Card
+TRADE_SEND_OFFER;Предложить;Send Offer
+TRADE_INCOMING_TITLE;Входящий слепой обмен;Incoming Blind Trade
+TRADE_DECLINE;Отклонить;Decline
+TRADE_ACCEPT_SWAP;Принять и обменять;Accept & Swap
+TRADE_NO_UNLOCKED;Нет доступных для обмена карт.;No unlocked cards available to trade.
+TRADE_SELECT_BOTH;Выберите и соперника, и карту без блокировки.;Select both an opponent and an unlocked card.
+TRADE_PREVIEW_INCOMING;Входящая;Incoming
+TRADE_CARD_NUMBER;Цифровая карта;Number card
+TRADE_CARD_SPECIAL;Спецкарта;Special card
+TRADE_CARD_PURPLE;Фиолетовая карта;Purple card
+TRADE_CARD_PURPLE_LOWER;фиолетовую карту;purple card
+TRADE_OFFER_PURPLE_BBCODE;%s предлагает вам [color=#c98bff][b]фиолетовую[/b][/color] карту! Выберите карту для обмена:;%s offers you a [color=#c98bff][b]purple[/b][/color] card! Pick a card to swap:
+TRADE_OFFER_PLAIN;%s предлагает вам карту (%s)! Выберите карту для обмена:;%s offers you a %s! Pick a card to swap:
+CRAFT_HEADER_FMT;Крафт (%d/3) | Сумма: %d;Craft (%d/3) | Sum: %d
+CRAFT_TIER_HINT;"<12: Обмен руками
+12-20: Сброс цвета
+21+: +8 Дикая";"<12: Change Hands
+12-20: Color Stack
+21+: +8 Wild"
+CRAFT_COMPLETE_TITLE_FMT;Крафт завершён! Сумма = %d — выберите суперкарту;Craft Complete! Sum = %d — Choose Supercard
+CRAFT_COMPLETE_SUBTITLE;Предыдущие уровни тоже открыты. Выберите одну суперкарту в руку:;Lower tiers remain unlocked. Select one supercard to add to your hand:
+CRAFT_REQ_ANY;Любая сумма (<12+);Any Sum (<12+)
+CRAFT_DESC_CHANGE_HANDS;"Обменяться картами
+с соперником";"Swap hands with
+an opponent"
+CRAFT_REQ_12;Нужна сумма >= 12;Requires Sum >= 12
+CRAFT_DESC_COLOR_STACK;"Сбросить все карты
+выбранного цвета";"Dump all cards of
+chosen color"
+CRAFT_REQ_21;Нужна сумма >= 21;Requires Sum >= 21
+CRAFT_DESC_PLUS8;"Выбор цвета, +8 и
+выбор цели";"Pick color, +8 &
+choose target player"
+CRAFT_UNLOCKED;Открыто;Unlocked
+CHANGE_HANDS_TITLE;Обмен руками — выберите соперника;Change Hands — Choose Opponent
+CHANGE_HANDS_DESC;Обменяйте всю свою руку с выбранным соперником (цвет стола не меняется).;Swap your entire hand with the selected opponent (table color stays unchanged).
+CHANGE_HANDS_CONFIRM;Подтвердить обмен;Confirm Swap
+PLUS8_TARGET_TITLE;+8 Дикая — выберите цель;+8 Wild — Choose Target
+PLUS8_TARGET_DESC;Выберите, кому из соперников достанется штраф +8 (следующий ход перейдёт к нему).;Choose which opponent receives the +8 penalty (next turn moves to them).
+PLUS8_TARGET_CONFIRM;Отправить +8;Send +8
+TARGET_OPPONENT_CARDS_FMT;%s  —  карт: %d;%s  —  %d cards
+CHAT_TITLE;Чат комнаты;Room Chat
+CHAT_PLACEHOLDER;Введите сообщение...;Type message...
+CHAT_PLACEHOLDER_OFFLINE;Войдите в комнату для чата...;Join a room to chat...
+CHAT_SEND;Отпр.;Send
+CHAT_BTN_CLOSE;Чат [-];Chat [-]
+CHAT_BTN_UNREAD;Чат (%d);Chat (%d)
+CHAT_BTN;Чат;Chat
+CHAT_MOBILE_PROMPT;Введите сообщение в чат (до 100 символов):;Enter chat message (max 100 chars):
+CHAT_SYS_LOST_CONN;%s потерял соединение;%s lost connection
+CHAT_SYS_RECONNECTED;%s переподключился;%s reconnected
+SETTINGS_FULLSCREEN_TOOLTIP;Полный экран;Toggle Fullscreen
+SETTINGS_GEAR_TOOLTIP;Настройки внешнего вида и звука;Appearance & Sound Settings
+SETTINGS_HEADER;Настройки вида и звука;Visual & Sound Settings
+SETTINGS_BACKGROUND;Фон:;Background:
+SETTINGS_SOLID_COLOR;Сплошной цвет;Solid Color
+SETTINGS_BG_COLOR;Цвет фона:;Background Color:
+SETTINGS_BRIGHTNESS;Яркость (затемнение):;Brightness (Dimming):
+SETTINGS_BLUR;Размытие фона:;Background Blur:
+SETTINGS_PX_FMT;%.1f пикс.;%.1f px
+SETTINGS_VOLUME;Громкость звуков:;Turn Sound Volume:
+SETTINGS_FULLSCREEN;Полный экран;Fullscreen
+SETTINGS_TEST_SOUND;Тест звука;Test Sound
+RESULTS_TITLE;Итоги матча;Match Results
+RESULTS_FINISHED;Матч завершён!;Match finished!
+RESULTS_BACK_TO_ROOM;Назад в комнату;Back to Room
+RESULTS_PLAY_AGAIN;Играть снова;Play Again
+EVENT_MATCH_STARTED;Матч начался!;Match started!
+EVENT_FORGOT_UNO;%s забыл сказать УНО! +2 карты;%s forgot UNO! +2 cards
+EVENT_CRAFT_FILLED;%s собрал крафт (%d) — выберите суперкарту!;%s filled Craft (%d) — choose a supercard!
+EVENT_CRAFT_STEP;%s добавил в крафт %s (%d/3);%s crafted %s (%d/3)
+EVENT_COLOR_STACK_PURPLE;"%s сыграл Сброс цвета (Фиолетовый, -%d; цвет остаётся %s)";"%s played Color Stack (Purple, -%d; color stays %s)"
+EVENT_COLOR_STACK;%s сыграл Сброс цвета (%s, -%d);%s played Color Stack (%s, -%d)
+EVENT_CHANGE_HANDS_LAST;%s сыграл Обмен руками (последняя карта!);%s played Change Hands (last card!)
+EVENT_SWAPPED_HANDS;%s обменялся руками с %s!;%s swapped hands with %s!
+EVENT_PLAYED_PLUS8_TARGET;%s сыграл %s -> %s (+%d);%s played %s -> %s (+%d)
+EVENT_PLAYED_CARD;%s сыграл %s;%s played %s
+EVENT_CRAFTED_SUPERCARD;%s создал %s!;%s crafted %s!
+EVENT_DREW_PENALTY;%s взял %d штрафных карт;%s drew %d penalty cards
+EVENT_DREW_DECK;%s взял карту из колоды;%s drew a card from deck
+EVENT_TOOK_P2_MARKET;%s взял +%d штрафа с рынка;%s took +%d penalty from market
+EVENT_TOOK_BIG_PENALTY;%s взял штраф +%d (%s);%s took +%d %s penalty
+EVENT_TOOK_MARKET_CARD;%s взял %s с рынка;%s took %s from market
+EVENT_PASSED;%s спасовал;%s passed
+EVENT_TRADE_DECLINED_PURPLE;%s отклонил обмен (макс. 3 фиолетовые карты в руке);%s declined trade (max 3 purple cards in hand)
+EVENT_TRADE_OFFERED;%s предложил слепой обмен %s;%s offered a blind trade to %s
+EVENT_TRADE_CANCELLED;Обмен отменён (игрок недоступен);Trade cancelled (player unavailable)
+EVENT_TRADE_DECLINED;%s отклонил обмен от %s;%s declined %s's trade
+EVENT_TRADE_SWAPPED;%s и %s обменялись картами;%s and %s swapped a card
+EVENT_TOKEN_RESTORED;Жетон возврата игрока %s восстановлен!;%s's Return token restored!
+EVENT_USED_RETURN_TRADE;%s использовал возврат обмена с %s!;%s used Return Trade with %s!
+EVENT_CALLED_UNO;%s крикнул УНО!;%s called UNO!
+EVENT_PLAYER_FINISHED;%s финишировал #%d!;%s finished #%d!
+ERR_GAME_OVER;Игра окончена;Game is over
+ERR_GAME_OVER_SHORT;Игра окончена;Game over
+ERR_PLAYER_NOT_ACTIVE;Игрок не активен;Player not active
+ERR_NOT_YOUR_TURN;Сейчас не ваш ход;Not your turn
+ERR_TRADE_PENDING;Ожидается решение по обмену;Trade pending
+ERR_CRAFT_CHOICE_PENDING;Ожидается выбор суперкарты;Supercard choice pending
+ERR_MUST_COUNTER_P2;Сыграйте +2, +4, +8 или возьмите штраф;Must play +2, +4, +8 or take penalty
+ERR_MUST_COUNTER_P4;Сыграйте +4, +8 или возьмите штраф;Must play +4, +8 or take penalty
+ERR_MUST_COUNTER_P8;Сыграйте +8 или возьмите штраф;Must play +8 or take penalty
+ERR_ONLY_DRAWN_MARKET;Можно сыграть только карту, взятую с рынка;Can only play card taken from market
+ERR_SUPER_CRAFT_DISABLED;Режим супер-крафта отключён;Super Craft disabled
+ERR_PURPLE_MATCH_DIGIT;Фиолетовая карта должна совпадать с цифрой на столе (0-9);Purple card must match table digit (0-9)
+ERR_CARD_NO_MATCH;Карта не подходит ни по цвету, ни по значению;Card does not match color or value
+ERR_CARD_NOT_FOUND;Карта не найдена;Card not found
+ERR_SELECT_VALID_OPPONENT;Выберите подходящего соперника;Select a valid opponent
+ERR_CARD_NOT_IN_HAND;Карта не найдена в руке;Card not found in hand
+ERR_BLOCKED_BY_MODIFIER;Заблокировано модификатором правил;Blocked by modifier
+ERR_NO_CRAFT_PENDING;Нет активного выбора крафта;No craft choice pending
+ERR_NOT_YOUR_CRAFT;Это не ваш выбор крафта;Not your craft choice
+ERR_CRAFT_TIER_LOCKED;Этот уровень суперкарты ещё не открыт;Craft tier not unlocked
+ERR_PLAYER_NOT_FOUND;Игрок не найден;Player not found
+ERR_ALREADY_DREW_DECK;Вы уже брали карту в этот ход;Already drew a card this turn
+ERR_INVALID_MARKET_IDX;Неверный слот рынка;Invalid market index
+ERR_MAX_3_PURPLE;Максимум 3 фиолетовые карты в руке;Max 3 purple craft cards in hand
+ERR_ALREADY_TOOK_MARKET;Вы уже брали карту с рынка в этот ход;Already took card from table
+ERR_RESOLVE_PENALTY_FIRST;Сначала разберитесь со штрафом;Must resolve penalty before passing
+ERR_DRAW_BEFORE_PASS;Сначала возьмите карту перед пасом;Must draw a card before passing
+ERR_TRADE_DISABLED;Правило обмена отключено;Trade rule disabled
+ERR_CANNOT_TRADE_NOW;Сейчас нельзя предлагать обмен;Cannot trade right now
+ERR_TRADE_ALREADY_PENDING;Обмен уже ожидает ответа;Trade already pending
+ERR_TARGET_DECLINED_BEFORE;Соперник уже отклонил обмен в этот ход;Target declined trade earlier this turn
+ERR_ALREADY_TRADED_PLAYER;Вы уже менялись с этим игроком в этот ход;Already traded with this player this turn
+ERR_TRADE_SELF;Нельзя меняться с самим собой;Cannot trade with yourself
+ERR_TARGET_FINISHED;Этот игрок уже закончил игру;Target player already finished
+ERR_CARD_TRADE_LOCKED;На этой карте запрет обмена;Card is trade locked
+ERR_TARGET_NO_TRADEABLE;У соперника нет карт для обмена;Target player has no tradeable cards
+ERR_NO_PENDING_TRADE;Нет активного предложения обмена;No pending trade
+ERR_NOT_TRADE_TARGET;Это предложение адресовано не вам;Not trade target
+ERR_TRADE_CARDS_MISSING;Карты не найдены;Cards not found
+ERR_ONE_CARD_LOCKED;На одной из карт есть запрет обмена;One of the cards is trade locked
+ERR_CANNOT_RETURN_TRADE;Невозможно вернуть обмен;Cannot return trade
+ERR_RETURN_CARDS_MISSING;Карты обмена уже не на руках;Trade cards no longer in hands
+ERR_INVALID_PLAYER;Недопустимый игрок;Invalid player
