@@ -1,6 +1,30 @@
 class_name CardVisualFactory
 extends RefCounted
 
+const SUPERCARD_PALETTE_ORDER: Array[String] = ["nebula", "aurora", "berry_pop", "ocean_mint", "orchid"]
+const SUPERCARD_PALETTES := {
+	"nebula": {
+		"name": "Nebula",
+		"colors": [Color(0.34, 0.06, 0.64), Color(0.05, 0.24, 0.78), Color(0.74, 0.10, 0.46), Color(0.06, 0.62, 0.78)]
+	},
+	"aurora": {
+		"name": "Aurora",
+		"colors": [Color(0.05, 0.62, 0.36), Color(0.06, 0.60, 0.74), Color(0.10, 0.16, 0.62), Color(0.42, 0.10, 0.66)]
+	},
+	"berry_pop": {
+		"name": "Berry Pop",
+		"colors": [Color(0.78, 0.12, 0.48), Color(0.34, 0.06, 0.66), Color(0.08, 0.28, 0.80), Color(0.62, 0.16, 0.72)]
+	},
+	"ocean_mint": {
+		"name": "Ocean Mint",
+		"colors": [Color(0.04, 0.14, 0.56), Color(0.04, 0.64, 0.80), Color(0.08, 0.70, 0.44), Color(0.26, 0.12, 0.68)]
+	},
+	"orchid": {
+		"name": "Velvet Orchid",
+		"colors": [Color(0.26, 0.06, 0.48), Color(0.74, 0.24, 0.64), Color(0.22, 0.18, 0.76), Color(0.20, 0.56, 0.80)]
+	}
+}
+
 static var tex_border: Texture2D = null
 static var tex_fill: Texture2D = null
 static var tex_icon_block: Texture2D = null
@@ -9,6 +33,7 @@ static var tex_icon_tradelock: Texture2D = null
 static var tex_icon_wild: Texture2D = null
 static var tex_icon_plus8: Texture2D = null
 static var _super_shader_mat: ShaderMaterial = null
+static var _current_super_palette: String = "nebula"
 static var _premul_text_mat: ShaderMaterial = null
 static var _text_tex_cache: Dictionary = {}
 static var _text_cache_host: Node = null
@@ -33,8 +58,7 @@ static func _ensure_textures() -> void:
 	if ResourceLoader.exists("res://assets/textures/cards/card_icon_plus8.svg"):
 		tex_icon_plus8 = load("res://assets/textures/cards/card_icon_plus8.svg")
 
-static func _place_overlay_icon(root: Control, tex: Texture2D, min_size: Vector2) -> void:
-	var icon_rect := TextureRect.new()
+static func configure_overlay_icon(icon_rect: TextureRect, tex: Texture2D, min_size: Vector2) -> void:
 	icon_rect.texture = tex
 	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -42,6 +66,10 @@ static func _place_overlay_icon(root: Control, tex: Texture2D, min_size: Vector2
 	if isz.x > 0.0 and isz.y > isz.x * 1.15:
 		icon_rect.stretch_mode = TextureRect.STRETCH_SCALE
 		icon_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+		icon_rect.offset_left = 0.0
+		icon_rect.offset_top = 0.0
+		icon_rect.offset_right = 0.0
+		icon_rect.offset_bottom = 0.0
 	else:
 		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -51,7 +79,89 @@ static func _place_overlay_icon(root: Control, tex: Texture2D, min_size: Vector2
 		icon_rect.offset_top = pad_y
 		icon_rect.offset_right = -pad_x
 		icon_rect.offset_bottom = -pad_y
+
+static func _place_overlay_icon(root: Control, tex: Texture2D, min_size: Vector2) -> void:
+	var icon_rect := TextureRect.new()
+	configure_overlay_icon(icon_rect, tex, min_size)
 	root.add_child(icon_rect)
+
+static func get_weight_icon(weight: int) -> Texture2D:
+	_ensure_textures()
+	match weight:
+		CardCatalog.W_REVERSE: return tex_icon_reverse
+		CardCatalog.W_BLOCK: return tex_icon_block
+		CardCatalog.W_WILD: return tex_icon_wild
+		CardCatalog.W_PLUS8: return tex_icon_plus8
+		_: return null
+
+static func attach_card_frame(root: Control, card_col: Color, is_super: bool = false) -> CanvasItem:
+	_ensure_textures()
+	if tex_border != null:
+		var border_rect := TextureRect.new()
+		border_rect.texture = tex_border
+		border_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		border_rect.stretch_mode = TextureRect.STRETCH_SCALE
+		border_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+		border_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(border_rect)
+	else:
+		var border_panel := Panel.new()
+		var bsb := StyleBoxFlat.new()
+		bsb.draw_center = false
+		bsb.border_color = Color(1.0, 1.0, 1.0, 0.35)
+		bsb.set_border_width_all(2)
+		bsb.set_corner_radius_all(8)
+		border_panel.add_theme_stylebox_override("panel", bsb)
+		border_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+		border_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(border_panel)
+
+	if tex_fill != null:
+		var fill_rect := TextureRect.new()
+		fill_rect.texture = tex_fill
+		fill_rect.modulate = Color.WHITE if is_super else card_col
+		if is_super:
+			fill_rect.material = _get_super_shader_material()
+		fill_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		fill_rect.stretch_mode = TextureRect.STRETCH_SCALE
+		fill_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+		fill_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(fill_rect)
+		return fill_rect
+	var bg := Panel.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color.WHITE if is_super else card_col
+	sb.set_corner_radius_all(8)
+	bg.add_theme_stylebox_override("panel", sb)
+	if is_super:
+		bg.material = _get_super_shader_material()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(bg)
+	return bg
+
+static func get_supercard_palette_name(palette_id: String) -> String:
+	if SUPERCARD_PALETTES.has(palette_id):
+		return str(SUPERCARD_PALETTES[palette_id].get("name", palette_id))
+	return palette_id
+
+static func get_supercard_palette() -> String:
+	return _current_super_palette
+
+static func set_supercard_palette(palette_id: String) -> void:
+	var chosen: String = palette_id if SUPERCARD_PALETTES.has(palette_id) else "nebula"
+	_current_super_palette = chosen
+	if _super_shader_mat != null:
+		_apply_super_palette_uniforms(_super_shader_mat, chosen)
+
+static func _apply_super_palette_uniforms(mat: ShaderMaterial, palette_id: String) -> void:
+	var cols: Array = SUPERCARD_PALETTES.get(palette_id, SUPERCARD_PALETTES["nebula"]).get("colors", [])
+	if cols.size() < 4:
+		return
+	mat.set_shader_parameter("col_a", cols[0])
+	mat.set_shader_parameter("col_b", cols[1])
+	mat.set_shader_parameter("col_c", cols[2])
+	mat.set_shader_parameter("col_d", cols[3])
 
 static func _get_super_shader_material() -> ShaderMaterial:
 	if _super_shader_mat != null:
@@ -60,41 +170,51 @@ static func _get_super_shader_material() -> ShaderMaterial:
 	sh.code = """
 shader_type canvas_item;
 
+uniform vec4 col_a : source_color = vec4(0.34, 0.06, 0.64, 1.0);
+uniform vec4 col_b : source_color = vec4(0.05, 0.24, 0.78, 1.0);
+uniform vec4 col_c : source_color = vec4(0.74, 0.10, 0.46, 1.0);
+uniform vec4 col_d : source_color = vec4(0.06, 0.62, 0.78, 1.0);
+
+float dither_hash(vec2 p) {
+	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+}
+
 void fragment() {
 	vec4 tex = texture(TEXTURE, UV);
-	float phase = UV.x * 0.42 + UV.y * 0.30 - TIME * 0.24;
-	vec3 c1 = vec3(0.24, 0.08, 0.44);
-	vec3 c2 = vec3(0.08, 0.25, 0.48);
-	vec3 c3 = vec3(0.45, 0.12, 0.34);
-	vec3 c4 = vec3(0.38, 0.28, 0.07);
-	float t = fract(phase);
-	vec3 grad;
-	if (t < 0.25) {
-		grad = mix(c1, c2, t * 4.0);
-	} else if (t < 0.5) {
-		grad = mix(c2, c3, (t - 0.25) * 4.0);
-	} else if (t < 0.75) {
-		grad = mix(c3, c4, (t - 0.5) * 4.0);
-	} else {
-		grad = mix(c4, c1, (t - 0.75) * 4.0);
-	}
-	float sheen = pow(0.5 + 0.5 * sin((UV.x - UV.y) * 2.2 + TIME * 0.95), 3.0) * 0.14;
-	vec3 final_col = clamp(grad + vec3(sheen), vec3(0.06), vec3(0.56));
+	float t = TIME * 0.62;
+
+	// 4 clearly separated drifting color pools melt smoothly without stripes or mud
+	vec2 p1 = vec2(0.18 + 0.26 * cos(t * 0.85),       0.18 + 0.24 * sin(t * 0.72));
+	vec2 p2 = vec2(0.84 + 0.22 * sin(t * 0.78 + 1.4), 0.22 + 0.26 * cos(t * 0.66 + 0.6));
+	vec2 p3 = vec2(0.20 + 0.26 * sin(t * 0.64 + 2.6), 0.84 + 0.20 * cos(t * 0.82 + 1.2));
+	vec2 p4 = vec2(0.82 + 0.24 * cos(t * 0.72 + 3.8), 0.80 + 0.22 * sin(t * 0.68 + 2.1));
+
+	vec2 uv_soft = (UV - vec2(0.5)) * vec2(0.92, 1.12) + vec2(0.5);
+	float w1 = exp(-dot(uv_soft - p1, uv_soft - p1) * 5.8) + 0.008;
+	float w2 = exp(-dot(uv_soft - p2, uv_soft - p2) * 5.8) + 0.008;
+	float w3 = exp(-dot(uv_soft - p3, uv_soft - p3) * 5.8) + 0.008;
+	float w4 = exp(-dot(uv_soft - p4, uv_soft - p4) * 5.8) + 0.008;
+
+	vec3 grad = (col_a.rgb * w1 + col_b.rgb * w2 + col_c.rgb * w3 + col_d.rgb * w4) / (w1 + w2 + w3 + w4);
+
+	// Smooth flowing silk sheen drifting diagonally across the card
+	float sheen_diag = (UV.x * 0.60 + UV.y * 0.40) - 0.5;
+	float sheen = exp(-pow((sheen_diag - sin(t * 0.60) * 0.42) * 3.8, 2.0)) * 0.14;
+	float vig = 1.0 - smoothstep(0.52, 0.96, length((UV - vec2(0.5)) * vec2(1.05, 0.98))) * 0.14;
+
+	// Tiny anti-banding dither removes 8-bit contour steps on large monitors
+	float dither = (dither_hash(FRAGCOORD.xy) - 0.5) * 0.010;
+	vec3 final_col = clamp((grad * vig) + vec3(sheen) + vec3(dither), vec3(0.03), vec3(0.88));
 	COLOR = vec4(final_col * tex.rgb, tex.a * COLOR.a);
 }
 """
 	_super_shader_mat = ShaderMaterial.new()
 	_super_shader_mat.shader = sh
+	_apply_super_palette_uniforms(_super_shader_mat, _current_super_palette)
 	return _super_shader_mat
 
 static func get_card_color(clr: int) -> Color:
-	match clr:
-		1: return Color(0.82, 0.15, 0.15) # Red
-		2: return Color(0.15, 0.38, 0.85) # Blue
-		3: return Color(0.12, 0.62, 0.25) # Green
-		4: return Color(0.85, 0.70, 0.08) # Yellow
-		5: return Color(0.34, 0.12, 0.56) # Dark Purple (Craft)
-		_: return Color(0.20, 0.22, 0.26) # Wild / Masked
+	return CardCatalog.get_color(clr)
 
 static func _get_premul_text_material() -> ShaderMaterial:
 	if _premul_text_mat != null:
@@ -215,93 +335,26 @@ static func create_card_visual(card: Card, min_size: Vector2, font_sz: int, rast
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	var card_col: Color = get_card_color(card.clr)
-
-	# 1. Border Layer (Bottom: card_border.svg)
-	if tex_border != null:
-		var border_rect := TextureRect.new()
-		border_rect.texture = tex_border
-		border_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		border_rect.stretch_mode = TextureRect.STRETCH_SCALE
-		border_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-		border_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		root.add_child(border_rect)
-	else:
-		var border_panel := Panel.new()
-		var bsb := StyleBoxFlat.new()
-		bsb.draw_center = false
-		bsb.border_color = Color(1.0, 1.0, 1.0, 0.35)
-		bsb.set_border_width_all(2)
-		bsb.set_corner_radius_all(8)
-		border_panel.add_theme_stylebox_override("panel", bsb)
-		border_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-		border_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		root.add_child(border_panel)
-
-	# 2. Fill Layer (Top: card_fill.svg with color modulation or supercard GPU shimmer)
 	var is_super: bool = card.is_supercard()
-	if tex_fill != null:
-		var fill_rect := TextureRect.new()
-		fill_rect.texture = tex_fill
-		fill_rect.modulate = Color.WHITE if is_super else card_col
-		if is_super:
-			fill_rect.material = _get_super_shader_material()
-		fill_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		fill_rect.stretch_mode = TextureRect.STRETCH_SCALE
-		fill_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-		fill_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		root.add_child(fill_rect)
-	else:
-		var bg := Panel.new()
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = card_col
-		sb.set_corner_radius_all(8)
-		bg.add_theme_stylebox_override("panel", sb)
-		if is_super:
-			bg.material = _get_super_shader_material()
-		bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		root.add_child(bg)
+	attach_card_frame(root, card_col, is_super)
 
 	var is_craft: bool = card.is_purple_craft()
 
 	# 3. Center Icon Overlay or Text Label
 	var icon_placed: bool = false
-
-	if card.weight == 10 and tex_icon_reverse != null:
-		_place_overlay_icon(root, tex_icon_reverse, min_size)
-		icon_placed = true
-	elif card.weight == 11 and tex_icon_block != null:
-		_place_overlay_icon(root, tex_icon_block, min_size)
-		icon_placed = true
-	elif card.weight == 12 and tex_icon_wild != null:
-		_place_overlay_icon(root, tex_icon_wild, min_size)
-		icon_placed = true
-	elif card.weight == 17 and tex_icon_plus8 != null:
-		_place_overlay_icon(root, tex_icon_plus8, min_size)
+	var weight_tex: Texture2D = get_weight_icon(card.weight)
+	if weight_tex != null:
+		_place_overlay_icon(root, weight_tex, min_size)
 		icon_placed = true
 
 	var txt: String = ""
 	var label_font_sz: int = font_sz
 	if not icon_placed:
-		match card.weight:
-			0, 1, 2, 3, 4, 5, 6, 7, 8, 9:
-				txt = str(card.weight)
-			10: txt = "Reverse"
-			11: txt = "Block"
-			12: txt = "Wild"
-			13: txt = "+2"
-			14: txt = "+4"
-			15:
-				txt = "CHANGE\nHANDS"
-				label_font_sz = maxi(12, int(round(float(font_sz) * 0.62)))
-			16:
-				txt = "COLOR\nSTACK"
-				label_font_sz = maxi(12, int(round(float(font_sz) * 0.62)))
-			17:
-				txt = "+8"
-				label_font_sz = maxi(18, int(round(float(font_sz) * 1.08)))
-			_:
-				txt = "?" if card.id == "hidden" else ""
+		txt = CardCatalog.get_card_visual_text(card.weight, card.id)
+		if card.weight == CardCatalog.W_CHANGE_HANDS or card.weight == CardCatalog.W_COLOR_STACK or card.weight == CardCatalog.W_CARD_DROP:
+			label_font_sz = maxi(12, int(round(float(font_sz) * 0.62)))
+		elif card.weight == CardCatalog.W_PLUS8:
+			label_font_sz = maxi(18, int(round(float(font_sz) * 1.08)))
 
 	var placed_raster_text: bool = false
 	if rasterize_text and (is_craft or (not icon_placed and txt != "")):

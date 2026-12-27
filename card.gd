@@ -21,10 +21,10 @@ func _init(c: int = 0, w: int = 0, card_id: String = "", locked: bool = false, p
 		id = "card_%d_%d_%d_%d" % [clr, weight, _next_uid, randi() % 100000]
 
 func is_purple_craft() -> bool:
-	return clr == 5
+	return clr == CardCatalog.CLR_PURPLE
 
 func is_supercard() -> bool:
-	return weight >= 15 and weight <= 17
+	return CardCatalog.is_supercard_weight(weight)
 
 func to_dict() -> Dictionary:
 	return {

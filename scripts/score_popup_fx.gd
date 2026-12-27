@@ -2,14 +2,16 @@ class_name ScorePopupFx
 extends RefCounted
 
 static func combo_color_for_mult(mult: float) -> Color:
-	if mult >= 1.95:
-		return Color(1.0, 0.78, 0.18) # Gold x2.0
-	if mult >= 1.75:
-		return Color(1.0, 0.56, 0.24) # Amber x1.8
-	if mult >= 1.45:
-		return Color(0.35, 0.94, 0.58) # Emerald x1.5
-	if mult >= 1.15:
+	if mult >= 1.48:
+		return Color(1.0, 0.78, 0.18) # Gold x1.5
+	if mult >= 1.38:
+		return Color(1.0, 0.56, 0.24) # Amber x1.4
+	if mult >= 1.28:
+		return Color(0.35, 0.94, 0.58) # Emerald x1.3
+	if mult >= 1.18:
 		return Color(0.38, 0.85, 1.0) # Cyan x1.2
+	if mult >= 1.08:
+		return Color(0.62, 0.82, 1.0) # Soft blue x1.1
 	return Color(0.74, 0.78, 0.86) # Neutral x1.0
 
 static func spawn_popups_from_engine(
@@ -18,7 +20,8 @@ static func spawn_popups_from_engine(
 	last_seen_seq: int,
 	initialized: bool,
 	anchor_pos: Vector2,
-	local_player_id: int
+	local_player_id: int,
+	player_anchors: Dictionary = {}
 ) -> Dictionary:
 	if host_node == null or engine == null or not engine.is_score_rush():
 		return { "seq": last_seen_seq, "initialized": initialized }
@@ -63,8 +66,11 @@ static func spawn_popups_from_engine(
 				main_col = Color(1.0, 0.62, 0.24)
 			sub_txt = "  |  ".join(tags)
 
-		var offset_pos := anchor_pos + Vector2(randf_range(-28.0, 28.0), -float(delay_idx) * 58.0)
-		_spawn_floating_label(host_node, offset_pos, main_txt, sub_txt, main_col, float(delay_idx) * 0.16)
+		var base_pos: Vector2 = anchor_pos
+		if player_anchors.has(pid):
+			base_pos = player_anchors[pid]
+		var offset_pos := base_pos + Vector2(randf_range(-24.0, 24.0), -float(delay_idx) * 58.0)
+		_spawn_floating_label(host_node, offset_pos, main_txt, sub_txt, main_col, float(delay_idx) * 0.14)
 		delay_idx += 1
 
 	return { "seq": new_seq, "initialized": true }

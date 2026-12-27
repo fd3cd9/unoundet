@@ -16,6 +16,9 @@ var _mode_summary_lbl: Label
 var _base_rules_box: VBoxContainer
 var _optional_rules_box: VBoxContainer
 var _rule_checks: Dictionary = {}
+var _mode_hdr_lbl: Label
+var _win_hdr_lbl: Label
+var _tgt_hdr_lbl: Label
 var _syncing_ui: bool = false
 
 var _sb_mode_active: StyleBoxFlat
@@ -28,6 +31,19 @@ func _ready() -> void:
 	_init_styles()
 	_build_skeleton()
 	_rebuild_dynamic_sections()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		_refresh_static_headers()
+		_rebuild_dynamic_sections()
+
+func _refresh_static_headers() -> void:
+	if _mode_hdr_lbl != null:
+		_mode_hdr_lbl.text = tr("Game Mode:")
+	if _win_hdr_lbl != null:
+		_win_hdr_lbl.text = tr("Win Condition:")
+	if _tgt_hdr_lbl != null:
+		_tgt_hdr_lbl.text = tr("Target Score:")
 
 func _init_styles() -> void:
 	_sb_mode_active = StyleBoxFlat.new()
@@ -55,11 +71,11 @@ func _init_styles() -> void:
 	_sb_win_inactive.set_corner_radius_all(9)
 
 func _build_skeleton() -> void:
-	var mode_hdr := Label.new()
-	mode_hdr.text = "Game Mode:"
-	mode_hdr.add_theme_font_size_override("font_size", 24)
-	mode_hdr.add_theme_color_override("font_color", Color(0.85, 0.90, 0.98))
-	add_child(mode_hdr)
+	_mode_hdr_lbl = Label.new()
+	_mode_hdr_lbl.text = tr("Game Mode:")
+	_mode_hdr_lbl.add_theme_font_size_override("font_size", 24)
+	_mode_hdr_lbl.add_theme_color_override("font_color", Color(0.85, 0.90, 0.98))
+	add_child(_mode_hdr_lbl)
 
 	var mode_row := GridContainer.new()
 	mode_row.columns = 2
@@ -70,7 +86,7 @@ func _build_skeleton() -> void:
 	for mode_id in RoomSettings.MODE_ORDER:
 		var m_def: Dictionary = RoomSettings.MODE_DEFS[mode_id]
 		var btn := Button.new()
-		btn.text = str(m_def.get("name", mode_id))
+		btn.text = tr(str(m_def.get("name", mode_id)))
 		btn.custom_minimum_size = Vector2(0, 50)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.focus_mode = Control.FOCUS_NONE
@@ -87,11 +103,11 @@ func _build_skeleton() -> void:
 	add_child(_mode_summary_lbl)
 
 	# Win Condition / Mode Type selector (applies to all 3 modes)
-	var win_hdr := Label.new()
-	win_hdr.text = "Win Condition:"
-	win_hdr.add_theme_font_size_override("font_size", 23)
-	win_hdr.add_theme_color_override("font_color", Color(0.85, 0.90, 0.98))
-	add_child(win_hdr)
+	_win_hdr_lbl = Label.new()
+	_win_hdr_lbl.text = tr("Win Condition:")
+	_win_hdr_lbl.add_theme_font_size_override("font_size", 23)
+	_win_hdr_lbl.add_theme_color_override("font_color", Color(0.85, 0.90, 0.98))
+	add_child(_win_hdr_lbl)
 
 	var win_row := HBoxContainer.new()
 	win_row.add_theme_constant_override("separation", 8)
@@ -100,7 +116,7 @@ func _build_skeleton() -> void:
 	for win_id in RoomSettings.WIN_CONDITION_ORDER:
 		var w_def: Dictionary = RoomSettings.WIN_CONDITION_DEFS[win_id]
 		var wbtn := Button.new()
-		wbtn.text = str(w_def.get("short", win_id))
+		wbtn.text = tr(str(w_def.get("short", win_id)))
 		wbtn.custom_minimum_size = Vector2(0, 46)
 		wbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		wbtn.focus_mode = Control.FOCUS_NONE
@@ -122,11 +138,11 @@ func _build_skeleton() -> void:
 	_target_box.visible = false
 	add_child(_target_box)
 
-	var tgt_hdr := Label.new()
-	tgt_hdr.text = "Target Score:"
-	tgt_hdr.add_theme_font_size_override("font_size", 21)
-	tgt_hdr.add_theme_color_override("font_color", Color(0.65, 0.92, 1.0))
-	_target_box.add_child(tgt_hdr)
+	_tgt_hdr_lbl = Label.new()
+	_tgt_hdr_lbl.text = tr("Target Score:")
+	_tgt_hdr_lbl.add_theme_font_size_override("font_size", 21)
+	_tgt_hdr_lbl.add_theme_color_override("font_color", Color(0.65, 0.92, 1.0))
+	_target_box.add_child(_tgt_hdr_lbl)
 
 	var tgt_row := HBoxContainer.new()
 	tgt_row.add_theme_constant_override("separation", 8)
@@ -144,34 +160,12 @@ func _build_skeleton() -> void:
 		tgt_row.add_child(tbtn)
 		_target_buttons[tgt_val] = tbtn
 
-	var base_panel := PanelContainer.new()
-	var base_sb := StyleBoxFlat.new()
-	base_sb.bg_color = Color(0.11, 0.14, 0.19, 0.82)
-	base_sb.border_color = Color(0.24, 0.34, 0.30, 0.85)
-	base_sb.set_border_width_all(2)
-	base_sb.set_corner_radius_all(10)
-	base_panel.add_theme_stylebox_override("panel", base_sb)
-	add_child(base_panel)
-
-	var base_margin := MarginContainer.new()
-	base_margin.add_theme_constant_override("margin_left", 14)
-	base_margin.add_theme_constant_override("margin_top", 10)
-	base_margin.add_theme_constant_override("margin_right", 14)
-	base_margin.add_theme_constant_override("margin_bottom", 10)
-	base_panel.add_child(base_margin)
-
 	_base_rules_box = VBoxContainer.new()
-	_base_rules_box.add_theme_constant_override("separation", 6)
-	base_margin.add_child(_base_rules_box)
-
-	var opt_hdr := Label.new()
-	opt_hdr.text = "Optional Rules (off by default):"
-	opt_hdr.add_theme_font_size_override("font_size", 24)
-	opt_hdr.add_theme_color_override("font_color", Color(0.85, 0.90, 0.98))
-	add_child(opt_hdr)
+	_base_rules_box.visible = false
+	add_child(_base_rules_box)
 
 	_optional_rules_box = VBoxContainer.new()
-	_optional_rules_box.add_theme_constant_override("separation", 8)
+	_optional_rules_box.add_theme_constant_override("separation", 10)
 	add_child(_optional_rules_box)
 
 func sync_from_settings(settings: RoomSettings, editable: bool, read_only_hint: String = "") -> void:
@@ -183,11 +177,7 @@ func sync_from_settings(settings: RoomSettings, editable: bool, read_only_hint: 
 		_rebuild_dynamic_sections()
 
 func _clear_container(node: Node) -> void:
-	if node == null:
-		return
-	for child in node.get_children():
-		node.remove_child(child)
-		child.queue_free()
+	UiUtils.clear_children(node)
 
 func _style_selector_button(btn: Button, is_sel: bool, sb_active: StyleBoxFlat, sb_inactive: StyleBoxFlat, active_col: Color) -> void:
 	btn.disabled = not _editable
@@ -212,14 +202,14 @@ func _rebuild_dynamic_sections() -> void:
 		var btn: Button = _mode_buttons.get(mode_id)
 		if btn == null:
 			continue
-		var m_name: String = str(RoomSettings.MODE_DEFS[mode_id].get("name", mode_id))
+		var m_name: String = tr(str(RoomSettings.MODE_DEFS[mode_id].get("name", mode_id)))
 		var is_sel: bool = (mode_id == cur_mode)
 		btn.text = ("* " + m_name) if is_sel else m_name
 		_style_selector_button(btn, is_sel, _sb_mode_active, _sb_mode_inactive, Color(1.0, 0.92, 0.35))
 
-	var summary_txt: String = str(mode_def.get("summary", ""))
+	var summary_txt: String = tr(str(mode_def.get("summary", "")))
 	if not _editable and _read_only_hint != "":
-		summary_txt = "%s  [%s]" % [summary_txt, _read_only_hint]
+		summary_txt = "%s  [%s]" % [summary_txt, tr(_read_only_hint)]
 	_mode_summary_lbl.text = summary_txt
 
 	# Win condition buttons
@@ -228,13 +218,13 @@ func _rebuild_dynamic_sections() -> void:
 		var wbtn: Button = _win_buttons.get(win_id)
 		if wbtn == null:
 			continue
-		var w_name: String = str(RoomSettings.WIN_CONDITION_DEFS[win_id].get("short", win_id))
+		var w_name: String = tr(str(RoomSettings.WIN_CONDITION_DEFS[win_id].get("short", win_id)))
 		var is_wsel: bool = (win_id == cur_win)
 		wbtn.text = ("* " + w_name) if is_wsel else w_name
 		_style_selector_button(wbtn, is_wsel, _sb_win_active, _sb_win_inactive, Color(0.55, 0.94, 1.0))
 
 	var win_def: Dictionary = RoomSettings.WIN_CONDITION_DEFS.get(cur_win, {})
-	_win_desc_lbl.text = str(win_def.get("desc", ""))
+	_win_desc_lbl.text = tr(str(win_def.get("desc", "")))
 
 	# Score Rush target score row
 	var is_score_rush: bool = (cur_win == RoomSettings.WIN_SCORE_RUSH)
@@ -244,65 +234,104 @@ func _rebuild_dynamic_sections() -> void:
 		if tbtn == null:
 			continue
 		var is_tsel: bool = (int(tgt_val) == _settings.score_rush_target)
-		tbtn.text = "%d pts" % int(tgt_val) if is_tsel else str(tgt_val)
+		tbtn.text = (tr("%d pts") % int(tgt_val)) if is_tsel else str(tgt_val)
 		_style_selector_button(tbtn, is_tsel, _sb_win_active, _sb_win_inactive, Color(0.55, 0.94, 1.0))
 
-	# Base (locked-on) rules
+	# Grouped Rules by Category ("Global Match Rules" and "Card Rules")
 	_clear_container(_base_rules_box)
-	var base_title := Label.new()
-	base_title.text = "Base Rules (Always ON):"
-	base_title.add_theme_font_size_override("font_size", 21)
-	base_title.add_theme_color_override("font_color", Color(0.55, 0.92, 0.65))
-	_base_rules_box.add_child(base_title)
+	_clear_container(_optional_rules_box)
+	_rule_checks.clear()
 
 	var locked_rules: Array = _settings.get_locked_rules()
-	if locked_rules.is_empty():
-		var none_lbl := Label.new()
-		none_lbl.text = "Standard UNO rules (no locked modifiers)"
-		none_lbl.add_theme_font_size_override("font_size", 20)
-		none_lbl.add_theme_color_override("font_color", Color(0.72, 0.76, 0.84))
-		_base_rules_box.add_child(none_lbl)
-	else:
+	var opt_rules: Array = _settings.get_optional_rules()
+
+	for cat_id in RoomSettings.RULE_CATEGORY_ORDER:
+		var cat_def: Dictionary = RoomSettings.RULE_CATEGORY_DEFS.get(cat_id, {})
+		var accent: Color = cat_def.get("accent", Color(0.55, 0.78, 1.0))
+
+		var cat_locked: Array = []
 		for rk_var in locked_rules:
 			var rk := str(rk_var)
 			var rdef: Dictionary = RoomSettings.RULE_DEFS.get(rk, {})
+			if str(rdef.get("category", RoomSettings.RULE_CATEGORY_GLOBAL)) == cat_id:
+				cat_locked.append(rk)
+
+		var cat_opt: Array = []
+		for rk_var in opt_rules:
+			var rk := str(rk_var)
+			var rdef: Dictionary = RoomSettings.RULE_DEFS.get(rk, {})
+			if str(rdef.get("category", RoomSettings.RULE_CATEGORY_GLOBAL)) == cat_id:
+				cat_opt.append(rk)
+
+		if cat_locked.is_empty() and cat_opt.is_empty():
+			continue
+
+		var cell_panel := PanelContainer.new()
+		var cell_sb := StyleBoxFlat.new()
+		cell_sb.bg_color = Color(0.10, 0.13, 0.18, 0.86)
+		cell_sb.border_color = Color(accent.r, accent.g, accent.b, 0.45)
+		cell_sb.set_border_width_all(2)
+		cell_sb.set_corner_radius_all(10)
+		cell_panel.add_theme_stylebox_override("panel", cell_sb)
+
+		var cell_margin := MarginContainer.new()
+		cell_margin.add_theme_constant_override("margin_left", 14)
+		cell_margin.add_theme_constant_override("margin_top", 10)
+		cell_margin.add_theme_constant_override("margin_right", 14)
+		cell_margin.add_theme_constant_override("margin_bottom", 10)
+		cell_panel.add_child(cell_margin)
+
+		var cell_vbox := VBoxContainer.new()
+		cell_vbox.add_theme_constant_override("separation", 6)
+		cell_margin.add_child(cell_vbox)
+
+		var cell_title := Label.new()
+		cell_title.text = tr(str(cat_def.get("title", cat_id)))
+		cell_title.add_theme_font_size_override("font_size", 21)
+		cell_title.add_theme_color_override("font_color", accent)
+		cell_vbox.add_child(cell_title)
+
+		for rk in cat_locked:
+			var rdef: Dictionary = RoomSettings.RULE_DEFS.get(rk, {})
 			var lbl := Label.new()
-			lbl.text = "[ON] %s — %s" % [str(rdef.get("title", rk)), str(rdef.get("desc", ""))]
-			lbl.add_theme_font_size_override("font_size", 19)
-			lbl.add_theme_color_override("font_color", Color(0.84, 0.96, 0.88))
+			lbl.text = tr("[LOCKED ON] %s — %s") % [tr(str(rdef.get("title", rk))), tr(str(rdef.get("desc", "")))]
+			lbl.add_theme_font_size_override("font_size", 17)
+			lbl.add_theme_color_override("font_color", Color(0.68, 0.94, 0.76))
 			lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
-			_base_rules_box.add_child(lbl)
+			cell_vbox.add_child(lbl)
 
-	# Optional rules (CheckBoxes)
-	_clear_container(_optional_rules_box)
-	_rule_checks.clear()
-	var opt_rules: Array = _settings.get_optional_rules()
-	for rk_var in opt_rules:
-		var rk := str(rk_var)
-		var rdef: Dictionary = RoomSettings.RULE_DEFS.get(rk, {})
-		var item_box := VBoxContainer.new()
-		item_box.add_theme_constant_override("separation", 2)
+		for rk in cat_opt:
+			var rdef: Dictionary = RoomSettings.RULE_DEFS.get(rk, {})
+			var item_box := VBoxContainer.new()
+			item_box.add_theme_constant_override("separation", 1)
 
-		var cb := CheckBox.new()
-		cb.text = str(rdef.get("title", rk))
-		cb.button_pressed = _settings.get_rule_value(rk)
-		cb.disabled = not _editable
-		cb.focus_mode = Control.FOCUS_NONE
-		cb.add_theme_font_size_override("font_size", 24)
-		cb.toggled.connect(_on_optional_rule_toggled.bind(rk))
-		item_box.add_child(cb)
-		_rule_checks[rk] = cb
+			var needs_market: bool = (rk == "enable_opening_swap" and not _settings.enable_open_market)
+			var cb := CheckBox.new()
+			cb.text = tr(str(rdef.get("title", rk)))
+			cb.button_pressed = _settings.get_rule_value(rk)
+			cb.disabled = (not _editable) or needs_market
+			cb.focus_mode = Control.FOCUS_NONE
+			cb.add_theme_font_size_override("font_size", 20)
+			if needs_market:
+				cb.modulate = Color(0.65, 0.68, 0.74, 0.75)
+			cb.toggled.connect(_on_optional_rule_toggled.bind(rk))
+			item_box.add_child(cb)
+			_rule_checks[rk] = cb
 
-		var desc_txt: String = str(rdef.get("desc", ""))
-		if desc_txt != "":
-			var desc_lbl := Label.new()
-			desc_lbl.text = "    " + desc_txt
-			desc_lbl.add_theme_font_size_override("font_size", 18)
-			desc_lbl.add_theme_color_override("font_color", Color(0.68, 0.74, 0.84))
-			desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
-			item_box.add_child(desc_lbl)
+			var desc_txt: String = tr(str(rdef.get("desc", "")))
+			if needs_market:
+				desc_txt += " " + tr("(requires Open Market)")
+			if desc_txt != "":
+				var desc_lbl := Label.new()
+				desc_lbl.text = "    " + desc_txt
+				desc_lbl.add_theme_font_size_override("font_size", 16)
+				desc_lbl.add_theme_color_override("font_color", Color(0.68, 0.74, 0.84))
+				desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
+				item_box.add_child(desc_lbl)
 
-		_optional_rules_box.add_child(item_box)
+			cell_vbox.add_child(item_box)
+
+		_optional_rules_box.add_child(cell_panel)
 
 	_syncing_ui = false
 
@@ -338,4 +367,6 @@ func _on_optional_rule_toggled(pressed: bool, rule_key: String) -> void:
 		return
 	_settings.set_rule_value(rule_key, pressed)
 	_settings.enforce_mode_constraints()
+	if rule_key == "enable_open_market":
+		_rebuild_dynamic_sections()
 	rules_changed.emit()

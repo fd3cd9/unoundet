@@ -1,32 +1,19 @@
 extends Node
 
-const BACKGROUNDS_DIR := "res://assets/textures/backgrounds"
-const SOUND_MOVE_PATH := "res://assets/sounds/move.ogg"
-const SOUND_OUR_MOVE_PATH := "res://assets/sounds/our_move.ogg"
-const SOUND_TAKE_DECK_PATH := "res://assets/sounds/takefromdeck.ogg"
-const SOUND_UI_CLICK_PATH := "res://assets/sounds/uiclick.ogg"
-const BG_EXTENSIONS := ["png", "jpg", "jpeg", "webp", "svg", "bmp"]
-const SFX_POOL_SIZE := 6
-
-const APPEARANCE_CONFIG_PATH := "user://uno_appearance.cfg"
-const WEB_STORAGE_KEY := "uno_appearance_settings"
-
 signal card_tilt_setting_changed(enabled: bool)
+signal supercard_palette_changed(palette_id: String)
+signal locale_changed(locale_code: String)
 
-const DEFAULT_BG_PATH := ""
-const DEFAULT_BG_COLOR := Color(0.18, 0.21, 0.26, 1.0)
-const DEFAULT_BRIGHTNESS := 0.85
-const DEFAULT_BLUR := 0.0
-const DEFAULT_SFX_VOLUME := 0.8
-const DEFAULT_CARD_TILT := true
+var bg_path: String = AppearanceStore.DEFAULT_BG_PATH
+var bg_color: Color = AppearanceStore.DEFAULT_BG_COLOR
+var bg_brightness: float = AppearanceStore.DEFAULT_BRIGHTNESS
+var bg_blur: float = AppearanceStore.DEFAULT_BLUR
+var sfx_volume: float = AppearanceStore.DEFAULT_SFX_VOLUME
+var card_tilt_enabled: bool = AppearanceStore.DEFAULT_CARD_TILT
+var supercard_palette: String = AppearanceStore.DEFAULT_SUPERCARD_PALETTE
+var locale_code: String = AppearanceStore.DEFAULT_LOCALE
 
-var bg_path: String = DEFAULT_BG_PATH
-var bg_color: Color = DEFAULT_BG_COLOR
-var bg_brightness: float = DEFAULT_BRIGHTNESS
-var bg_blur: float = DEFAULT_BLUR
-var sfx_volume: float = DEFAULT_SFX_VOLUME
-var card_tilt_enabled: bool = DEFAULT_CARD_TILT
-
+var _sfx: SfxManager
 var _bg_layer: CanvasLayer
 var _bg_color_rect: ColorRect
 var _bg_tex_rect: TextureRect
@@ -47,90 +34,43 @@ var _blur_val_lbl: Label
 var _volume_slider: HSlider
 var _volume_val_lbl: Label
 var _tilt_toggle_btn: Button
+var _super_palette_option: OptionButton
+var _locale_option: OptionButton
+var _card_gallery_modal: CardGalleryModal = null
+var _i18n_bindings: Array = []
 
-var _sfx_pool: Array[AudioStreamPlayer] = []
-var _sfx_pool_idx: int = 0
-var _stream_move: AudioStream = null
-var _stream_our_move: AudioStream = null
-var _stream_take_deck: AudioStream = null
-var _stream_ui_click: AudioStream = null
-var _scanned_bg_files: Array[String] = []
 var _syncing_ui: bool = false
 var _save_timer: Timer
 
 func _ready() -> void:
 	randomize()
-	_load_audio_streams()
 	_load_settings()
+	locale_code = LocaleManager.apply_locale(locale_code)
+	_sfx = SfxManager.new()
+	_sfx.name = "SfxManager"
+	add_child(_sfx)
+	_sfx.setup(sfx_volume)
 	_build_background_layer()
-	get_tree().node_added.connect(_on_tree_node_added)
 	_build_settings_ui_layer()
-	_wire_existing_buttons(get_tree().root)
 	_save_timer = Timer.new()
 	_save_timer.one_shot = true
 	_save_timer.wait_time = 0.2
 	_save_timer.timeout.connect(_save_settings_now)
 	add_child(_save_timer)
+	CardVisualFactory.set_supercard_palette(supercard_palette)
 	_apply_background_settings()
 
-func _load_audio_streams() -> void:
-	if ResourceLoader.exists(SOUND_MOVE_PATH):
-		_stream_move = load(SOUND_MOVE_PATH)
-	if ResourceLoader.exists(SOUND_OUR_MOVE_PATH):
-		_stream_our_move = load(SOUND_OUR_MOVE_PATH)
-	if ResourceLoader.exists(SOUND_TAKE_DECK_PATH):
-		_stream_take_deck = load(SOUND_TAKE_DECK_PATH)
-	if ResourceLoader.exists(SOUND_UI_CLICK_PATH):
-		_stream_ui_click = load(SOUND_UI_CLICK_PATH)
-	for i in range(SFX_POOL_SIZE):
-		var player := AudioStreamPlayer.new()
-		player.name = "SfxPlayer_%d" % i
-		add_child(player)
-		_sfx_pool.append(player)
-
-func _play_sfx(stream: AudioStream, pitch_min: float = 0.94, pitch_max: float = 1.06) -> void:
-	if sfx_volume <= 0.005 or stream == null or _sfx_pool.is_empty():
-		return
-	var chosen: AudioStreamPlayer = null
-	for p in _sfx_pool:
-		if not p.playing:
-			chosen = p
-			break
-	if chosen == null:
-		chosen = _sfx_pool[_sfx_pool_idx]
-		_sfx_pool_idx = (_sfx_pool_idx + 1) % _sfx_pool.size()
-	chosen.stream = stream
-	chosen.volume_db = linear_to_db(clampf(sfx_volume, 0.001, 1.0))
-	chosen.pitch_scale = randf_range(pitch_min, pitch_max)
-	chosen.play()
-
 func play_turn_sound(is_our_turn: bool) -> void:
-	var stream: AudioStream = _stream_our_move if is_our_turn else _stream_move
-	_play_sfx(stream, 0.95, 1.05)
+	if _sfx != null:
+		_sfx.play_turn_sound(is_our_turn)
 
 func play_take_deck_sound() -> void:
-	_play_sfx(_stream_take_deck, 0.93, 1.07)
+	if _sfx != null:
+		_sfx.play_take_deck_sound()
 
 func play_ui_click_sound() -> void:
-	_play_sfx(_stream_ui_click, 0.93, 1.07)
-
-func _on_tree_node_added(node: Node) -> void:
-	if node is BaseButton:
-		_wire_button_click(node)
-
-func _wire_existing_buttons(root: Node) -> void:
-	if root == null:
-		return
-	if root is BaseButton:
-		_wire_button_click(root)
-	for child in root.get_children():
-		_wire_existing_buttons(child)
-
-func _wire_button_click(btn: BaseButton) -> void:
-	if btn == null or btn.has_meta("skip_ui_click") or btn.has_meta("_ui_click_wired"):
-		return
-	btn.set_meta("_ui_click_wired", true)
-	btn.pressed.connect(play_ui_click_sound)
+	if _sfx != null:
+		_sfx.play_ui_click_sound()
 
 func _build_background_layer() -> void:
 	_bg_layer = CanvasLayer.new()
@@ -264,9 +204,9 @@ func _build_settings_ui_layer() -> void:
 	_modal_panel.visible = false
 	_modal_panel.set_anchors_preset(Control.PRESET_CENTER)
 	_modal_panel.offset_left = -440.0
-	_modal_panel.offset_top = -390.0
+	_modal_panel.offset_top = -486.0
 	_modal_panel.offset_right = 440.0
-	_modal_panel.offset_bottom = 390.0
+	_modal_panel.offset_bottom = 486.0
 	_modal_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 
 	var panel_sb := StyleBoxFlat.new()
@@ -279,20 +219,41 @@ func _build_settings_ui_layer() -> void:
 
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 36)
-	margin.add_theme_constant_override("margin_top", 30)
+	margin.add_theme_constant_override("margin_top", 28)
 	margin.add_theme_constant_override("margin_right", 36)
-	margin.add_theme_constant_override("margin_bottom", 30)
+	margin.add_theme_constant_override("margin_bottom", 28)
 	_modal_panel.add_child(margin)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 18)
+	vbox.add_theme_constant_override("separation", 16)
 	margin.add_child(vbox)
 
 	var header := Label.new()
-	header.text = "Visual & Sound Settings"
+	_bind_i18n(header, "Visual & Sound Settings")
 	header.add_theme_font_size_override("font_size", 36)
 	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(header)
+
+	# Language selector (dynamically populated from LocaleManager.SUPPORTED_LOCALES)
+	var lang_row := HBoxContainer.new()
+	lang_row.add_theme_constant_override("separation", 16)
+	vbox.add_child(lang_row)
+
+	var lang_lbl := Label.new()
+	_bind_i18n(lang_lbl, "Language:")
+	lang_lbl.custom_minimum_size = Vector2(260, 0)
+	lang_row.add_child(lang_lbl)
+
+	_locale_option = OptionButton.new()
+	_locale_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_locale_option.custom_minimum_size = Vector2(0, 52)
+	var locales: Array = LocaleManager.get_supported_locales()
+	for i in range(locales.size()):
+		var entry: Dictionary = locales[i]
+		_locale_option.add_item(str(entry.get("label", entry.get("code", ""))), i)
+		_locale_option.set_item_metadata(i, str(entry.get("code", "")))
+	_locale_option.item_selected.connect(_on_locale_selected)
+	lang_row.add_child(_locale_option)
 
 	# Background selector
 	var bg_row := HBoxContainer.new()
@@ -300,7 +261,7 @@ func _build_settings_ui_layer() -> void:
 	vbox.add_child(bg_row)
 
 	var bg_lbl := Label.new()
-	bg_lbl.text = "Background:"
+	_bind_i18n(bg_lbl, "Background:")
 	bg_lbl.custom_minimum_size = Vector2(260, 0)
 	bg_row.add_child(bg_lbl)
 
@@ -316,7 +277,7 @@ func _build_settings_ui_layer() -> void:
 	vbox.add_child(_bg_color_row)
 
 	var clr_lbl := Label.new()
-	clr_lbl.text = "Background Color:"
+	_bind_i18n(clr_lbl, "Background Color:")
 	clr_lbl.custom_minimum_size = Vector2(260, 0)
 	_bg_color_row.add_child(clr_lbl)
 
@@ -327,21 +288,19 @@ func _build_settings_ui_layer() -> void:
 	_bg_color_btn.color_changed.connect(_on_bg_color_changed)
 	_bg_color_row.add_child(_bg_color_btn)
 
-	# Brightness / Darkening slider
+	# Sliders
 	var br_res := _create_slider_row("Brightness (Dimming):", 0.10, 1.0, 0.01)
 	vbox.add_child(br_res["row"])
 	_brightness_slider = br_res["slider"]
 	_brightness_val_lbl = br_res["val_label"]
 	_brightness_slider.value_changed.connect(_on_brightness_changed)
 
-	# Blur slider
 	var bl_res := _create_slider_row("Background Blur:", 0.0, 24.0, 0.5)
 	vbox.add_child(bl_res["row"])
 	_blur_slider = bl_res["slider"]
 	_blur_val_lbl = bl_res["val_label"]
 	_blur_slider.value_changed.connect(_on_blur_changed)
 
-	# Sound volume slider
 	var vol_res := _create_slider_row("Turn Sound Volume:", 0.0, 1.0, 0.01)
 	vbox.add_child(vol_res["row"])
 	_volume_slider = vol_res["slider"]
@@ -354,7 +313,7 @@ func _build_settings_ui_layer() -> void:
 	vbox.add_child(tilt_row)
 
 	var tilt_lbl := Label.new()
-	tilt_lbl.text = "Card 3D Tilt Animation:"
+	_bind_i18n(tilt_lbl, "Card 3D Tilt Animation:")
 	tilt_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tilt_row.add_child(tilt_lbl)
 
@@ -364,6 +323,55 @@ func _build_settings_ui_layer() -> void:
 	_tilt_toggle_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_tilt_toggle_btn.pressed.connect(_on_card_tilt_toggled)
 	tilt_row.add_child(_tilt_toggle_btn)
+
+	# Supercard gradient palette selector
+	var pal_row := HBoxContainer.new()
+	pal_row.add_theme_constant_override("separation", 16)
+	vbox.add_child(pal_row)
+
+	var pal_lbl := Label.new()
+	_bind_i18n(pal_lbl, "Supercard Gradient:")
+	pal_lbl.custom_minimum_size = Vector2(260, 0)
+	pal_row.add_child(pal_lbl)
+
+	_super_palette_option = OptionButton.new()
+	_super_palette_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_super_palette_option.custom_minimum_size = Vector2(0, 52)
+	for i in range(CardVisualFactory.SUPERCARD_PALETTE_ORDER.size()):
+		var pid: String = CardVisualFactory.SUPERCARD_PALETTE_ORDER[i]
+		_super_palette_option.add_item(CardVisualFactory.get_supercard_palette_name(pid), i)
+		_super_palette_option.set_item_metadata(i, pid)
+	_super_palette_option.item_selected.connect(_on_super_palette_selected)
+	pal_row.add_child(_super_palette_option)
+
+	# Dev card preview gallery button row
+	var dev_row := HBoxContainer.new()
+	dev_row.add_theme_constant_override("separation", 16)
+	vbox.add_child(dev_row)
+
+	var dev_lbl := Label.new()
+	_bind_i18n(dev_lbl, "Card Preview (Dev):")
+	dev_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dev_row.add_child(dev_lbl)
+
+	var gallery_btn := Button.new()
+	_bind_i18n(gallery_btn, "Open Gallery")
+	gallery_btn.custom_minimum_size = Vector2(210, 50)
+	gallery_btn.focus_mode = Control.FOCUS_NONE
+	gallery_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var g_sb := StyleBoxFlat.new()
+	g_sb.bg_color = Color(0.20, 0.17, 0.08, 0.95)
+	g_sb.border_color = Color(0.92, 0.76, 0.30, 0.92)
+	g_sb.set_border_width_all(2)
+	g_sb.set_corner_radius_all(10)
+	var g_hov := g_sb.duplicate() as StyleBoxFlat
+	g_hov.bg_color = Color(0.30, 0.25, 0.11, 0.98)
+	gallery_btn.add_theme_stylebox_override("normal", g_sb)
+	gallery_btn.add_theme_stylebox_override("hover", g_hov)
+	gallery_btn.add_theme_stylebox_override("pressed", g_hov)
+	gallery_btn.add_theme_color_override("font_color", Color(1.0, 0.92, 0.65))
+	gallery_btn.pressed.connect(_on_open_card_gallery_pressed)
+	dev_row.add_child(gallery_btn)
 
 	# Bottom actions
 	var spacer := Control.new()
@@ -376,14 +384,14 @@ func _build_settings_ui_layer() -> void:
 	vbox.add_child(actions)
 
 	var fs_btn := Button.new()
-	fs_btn.text = "Fullscreen"
+	_bind_i18n(fs_btn, "Fullscreen")
 	fs_btn.custom_minimum_size = Vector2(170, 62)
 	fs_btn.focus_mode = Control.FOCUS_NONE
 	fs_btn.pressed.connect(_on_toggle_fullscreen_pressed)
 	actions.add_child(fs_btn)
 
 	var test_btn := Button.new()
-	test_btn.text = "Test Sound"
+	_bind_i18n(test_btn, "Test Sound")
 	test_btn.custom_minimum_size = Vector2(170, 62)
 	test_btn.focus_mode = Control.FOCUS_NONE
 	test_btn.set_meta("skip_ui_click", true)
@@ -391,14 +399,14 @@ func _build_settings_ui_layer() -> void:
 	actions.add_child(test_btn)
 
 	var reset_btn := Button.new()
-	reset_btn.text = "Reset"
+	_bind_i18n(reset_btn, "Reset")
 	reset_btn.custom_minimum_size = Vector2(130, 62)
 	reset_btn.focus_mode = Control.FOCUS_NONE
 	reset_btn.pressed.connect(_on_reset_pressed)
 	actions.add_child(reset_btn)
 
 	var close_btn := Button.new()
-	close_btn.text = "Save & Close"
+	_bind_i18n(close_btn, "Save & Close")
 	close_btn.custom_minimum_size = Vector2(200, 62)
 	close_btn.focus_mode = Control.FOCUS_NONE
 	close_btn.pressed.connect(_close_settings_modal)
@@ -416,10 +424,7 @@ func _on_toggle_fullscreen_pressed() -> void:
 			JavaScriptBridge.eval("try { var el = document.documentElement; if (!document.fullscreenElement) { var fn = el.requestFullscreen || el.webkitRequestFullscreen; if (fn) { Promise.resolve(fn.call(el)).then(function(){ try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(function(){}); } catch (e) {} }).catch(function(){}); } } else { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(function(){}); } setTimeout(function(){ window.dispatchEvent(new Event('resize')); }, 150); } catch (e) {}", true)
 
 func request_web_fullscreen_if_mobile() -> void:
-	if not OS.has_feature("web"):
-		return
-	var is_mob: Variant = JavaScriptBridge.eval("/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)", true)
-	if not bool(is_mob):
+	if not UiUtils.is_mobile_web():
 		return
 	var mode := DisplayServer.window_get_mode()
 	if mode != DisplayServer.WINDOW_MODE_FULLSCREEN and mode != DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN:
@@ -434,7 +439,7 @@ func _create_slider_row(title_txt: String, min_v: float, max_v: float, step_v: f
 	row.add_child(top)
 
 	var lbl := Label.new()
-	lbl.text = title_txt
+	_bind_i18n(lbl, title_txt)
 	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(lbl)
 
@@ -474,56 +479,18 @@ func _close_settings_modal() -> void:
 	_save_settings_now()
 
 func _scan_backgrounds() -> void:
-	_scanned_bg_files.clear()
-	var seen: Dictionary = {}
-
-	if ResourceLoader.has_method("list_directory"):
-		var listed: Variant = ResourceLoader.call("list_directory", BACKGROUNDS_DIR)
-		if typeof(listed) == TYPE_PACKED_STRING_ARRAY or typeof(listed) == TYPE_ARRAY:
-			for raw_entry in listed:
-				_try_add_bg_file(str(raw_entry).get_file(), seen)
-
-	var dir := DirAccess.open(BACKGROUNDS_DIR)
-	if dir != null:
-		dir.list_dir_begin()
-		var entry: String = dir.get_next()
-		while entry != "":
-			if not dir.current_is_dir() and not entry.begins_with("."):
-				_try_add_bg_file(entry, seen)
-			entry = dir.get_next()
-		dir.list_dir_end()
-
-	_scanned_bg_files.sort()
-
+	var files := AppearanceStore.scan_background_files()
 	_bg_option.clear()
-	_bg_option.add_item("Solid Color", 0)
+	_bg_option.add_item(tr("Solid Color"), 0)
 	_bg_option.set_item_metadata(0, "")
 
 	var idx: int = 1
-	for fname in _scanned_bg_files:
-		var full_path: String = BACKGROUNDS_DIR + "/" + fname
+	for fname in files:
+		var full_path: String = AppearanceStore.BACKGROUNDS_DIR + "/" + fname
 		var display_name: String = fname.get_basename().replace("_", " ")
 		_bg_option.add_item(display_name, idx)
 		_bg_option.set_item_metadata(idx, full_path)
 		idx += 1
-
-func _try_add_bg_file(raw_name: String, seen: Dictionary) -> void:
-	var clean_name: String = raw_name.strip_edges()
-	if clean_name == "" or clean_name.begins_with("."):
-		return
-	if clean_name.ends_with(".import"):
-		clean_name = clean_name.left(clean_name.length() - 7)
-	elif clean_name.ends_with(".remap"):
-		clean_name = clean_name.left(clean_name.length() - 6)
-	var ext: String = clean_name.get_extension().to_lower()
-	if not (ext in BG_EXTENSIONS):
-		return
-	var full_path: String = BACKGROUNDS_DIR + "/" + clean_name
-	if seen.has(full_path):
-		return
-	if ResourceLoader.exists(full_path):
-		seen[full_path] = true
-		_scanned_bg_files.append(clean_name)
 
 func _sync_ui_from_state() -> void:
 	_syncing_ui = true
@@ -542,6 +509,20 @@ func _sync_ui_from_state() -> void:
 	_volume_slider.value = sfx_volume
 	_update_value_labels()
 	_update_tilt_toggle_visual()
+	if _locale_option != null:
+		var loc_idx: int = 0
+		for i in range(_locale_option.item_count):
+			if str(_locale_option.get_item_metadata(i)) == locale_code:
+				loc_idx = i
+				break
+		_locale_option.select(loc_idx)
+	if _super_palette_option != null:
+		var pal_idx: int = 0
+		for i in range(_super_palette_option.item_count):
+			if str(_super_palette_option.get_item_metadata(i)) == supercard_palette:
+				pal_idx = i
+				break
+		_super_palette_option.select(pal_idx)
 	_syncing_ui = false
 
 func _update_value_labels() -> void:
@@ -552,7 +533,7 @@ func _update_value_labels() -> void:
 func _update_tilt_toggle_visual() -> void:
 	if _tilt_toggle_btn == null:
 		return
-	_tilt_toggle_btn.text = "Enabled" if card_tilt_enabled else "Disabled"
+	_tilt_toggle_btn.text = tr("Enabled") if card_tilt_enabled else tr("Disabled")
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.14, 0.44, 0.28, 0.96) if card_tilt_enabled else Color(0.20, 0.22, 0.28, 0.94)
 	sb.border_color = Color(0.38, 0.85, 0.56, 0.95) if card_tilt_enabled else Color(0.45, 0.48, 0.58, 0.85)
@@ -603,6 +584,8 @@ func _on_volume_changed(val: float) -> void:
 	if _syncing_ui:
 		return
 	sfx_volume = clampf(val, 0.0, 1.0)
+	if _sfx != null:
+		_sfx.volume = sfx_volume
 	_update_value_labels()
 	_schedule_save()
 
@@ -614,14 +597,88 @@ func _on_card_tilt_toggled() -> void:
 	card_tilt_setting_changed.emit(card_tilt_enabled)
 	_save_settings_now()
 
+func _on_open_card_gallery_pressed() -> void:
+	if _card_gallery_modal == null:
+		_card_gallery_modal = CardGalleryModal.new()
+		_card_gallery_modal.name = "CardGalleryModal"
+		add_child(_card_gallery_modal)
+	_card_gallery_modal.open_modal()
+
+func set_supercard_palette(palette_id: String) -> void:
+	var chosen: String = palette_id if CardVisualFactory.SUPERCARD_PALETTES.has(palette_id) else AppearanceStore.DEFAULT_SUPERCARD_PALETTE
+	if supercard_palette == chosen and CardVisualFactory.get_supercard_palette() == chosen:
+		return
+	supercard_palette = chosen
+	CardVisualFactory.set_supercard_palette(supercard_palette)
+	if _super_palette_option != null:
+		var prev_sync: bool = _syncing_ui
+		_syncing_ui = true
+		for i in range(_super_palette_option.item_count):
+			if str(_super_palette_option.get_item_metadata(i)) == supercard_palette:
+				_super_palette_option.select(i)
+				break
+		_syncing_ui = prev_sync
+	supercard_palette_changed.emit(supercard_palette)
+	_save_settings_now()
+
+func _bind_i18n(node: Control, key: String) -> void:
+	node.set("text", tr(key))
+	_i18n_bindings.append({ "node": node, "key": key })
+
+func _refresh_localized_ui() -> void:
+	for entry in _i18n_bindings:
+		var n: Control = entry.get("node")
+		if n != null and is_instance_valid(n):
+			n.set("text", tr(str(entry.get("key", ""))))
+	if _fullscreen_button != null:
+		_fullscreen_button.tooltip_text = tr("Toggle Fullscreen")
+	if _gear_button != null:
+		_gear_button.tooltip_text = tr("Appearance & Sound Settings")
+	if _bg_option != null and _bg_option.item_count > 0:
+		_bg_option.set_item_text(0, tr("Solid Color"))
+	_update_tilt_toggle_visual()
+
+func set_locale_code(new_code: String) -> void:
+	var norm: String = LocaleManager.apply_locale(new_code)
+	locale_code = norm
+	if _locale_option != null:
+		var prev_sync: bool = _syncing_ui
+		_syncing_ui = true
+		for i in range(_locale_option.item_count):
+			if str(_locale_option.get_item_metadata(i)) == locale_code:
+				_locale_option.select(i)
+				break
+		_syncing_ui = prev_sync
+	_refresh_localized_ui()
+	locale_changed.emit(locale_code)
+	_save_settings_now()
+
+func _on_locale_selected(index: int) -> void:
+	if _syncing_ui or _locale_option == null:
+		return
+	set_locale_code(str(_locale_option.get_item_metadata(index)))
+
+func _on_super_palette_selected(index: int) -> void:
+	if _syncing_ui or _super_palette_option == null:
+		return
+	set_supercard_palette(str(_super_palette_option.get_item_metadata(index)))
+
 func _on_reset_pressed() -> void:
-	bg_path = DEFAULT_BG_PATH
-	bg_color = DEFAULT_BG_COLOR
-	bg_brightness = DEFAULT_BRIGHTNESS
-	bg_blur = DEFAULT_BLUR
-	sfx_volume = DEFAULT_SFX_VOLUME
-	card_tilt_enabled = DEFAULT_CARD_TILT
+	bg_path = AppearanceStore.DEFAULT_BG_PATH
+	bg_color = AppearanceStore.DEFAULT_BG_COLOR
+	bg_brightness = AppearanceStore.DEFAULT_BRIGHTNESS
+	bg_blur = AppearanceStore.DEFAULT_BLUR
+	sfx_volume = AppearanceStore.DEFAULT_SFX_VOLUME
+	if _sfx != null:
+		_sfx.volume = sfx_volume
+	card_tilt_enabled = AppearanceStore.DEFAULT_CARD_TILT
+	supercard_palette = AppearanceStore.DEFAULT_SUPERCARD_PALETTE
+	locale_code = LocaleManager.apply_locale(AppearanceStore.DEFAULT_LOCALE)
+	CardVisualFactory.set_supercard_palette(supercard_palette)
+	_refresh_localized_ui()
 	card_tilt_setting_changed.emit(card_tilt_enabled)
+	supercard_palette_changed.emit(supercard_palette)
+	locale_changed.emit(locale_code)
 	_apply_background_settings()
 	_sync_ui_from_state()
 	_save_settings_now()
@@ -661,62 +718,18 @@ func _schedule_save() -> void:
 		_save_timer.start()
 
 func _save_settings_now() -> void:
-	var data: Dictionary = {
-		"bg_path": bg_path,
-		"bg_color": bg_color.to_html(false),
-		"bg_brightness": bg_brightness,
-		"bg_blur": bg_blur,
-		"sfx_volume": sfx_volume,
-		"card_tilt_enabled": card_tilt_enabled
-	}
-	if OS.has_feature("web"):
-		JavaScriptBridge.eval(
-			"try { window.localStorage.setItem(%s, %s); } catch (e) {}" % [
-				JSON.stringify(WEB_STORAGE_KEY),
-				JSON.stringify(JSON.stringify(data))
-			],
-			true
-		)
-	var cfg := ConfigFile.new()
-	cfg.set_value("appearance", "bg_path", bg_path)
-	cfg.set_value("appearance", "bg_color", bg_color.to_html(false))
-	cfg.set_value("appearance", "bg_brightness", bg_brightness)
-	cfg.set_value("appearance", "bg_blur", bg_blur)
-	cfg.set_value("appearance", "card_tilt_enabled", card_tilt_enabled)
-	cfg.set_value("audio", "sfx_volume", sfx_volume)
-	cfg.save(APPEARANCE_CONFIG_PATH)
+	AppearanceStore.save_settings(bg_path, bg_color, bg_brightness, bg_blur, sfx_volume, card_tilt_enabled, supercard_palette, locale_code)
 
 func _load_settings() -> void:
-	var loaded_from_web: bool = false
-	if OS.has_feature("web"):
-		var raw_var: Variant = JavaScriptBridge.eval(
-			"(function(){ try { return window.localStorage.getItem(%s) || ''; } catch (e) { return ''; } })()" % JSON.stringify(WEB_STORAGE_KEY),
-			true
-		)
-		if typeof(raw_var) == TYPE_STRING and str(raw_var).strip_edges() != "":
-			var parsed: Variant = JSON.parse_string(str(raw_var))
-			if typeof(parsed) == TYPE_DICTIONARY:
-				var d: Dictionary = parsed
-				bg_path = str(d.get("bg_path", DEFAULT_BG_PATH))
-				bg_color = Color.html(str(d.get("bg_color", DEFAULT_BG_COLOR.to_html(false))))
-				bg_brightness = clampf(float(d.get("bg_brightness", DEFAULT_BRIGHTNESS)), 0.10, 1.0)
-				bg_blur = clampf(float(d.get("bg_blur", DEFAULT_BLUR)), 0.0, 24.0)
-				sfx_volume = clampf(float(d.get("sfx_volume", DEFAULT_SFX_VOLUME)), 0.0, 1.0)
-				card_tilt_enabled = bool(d.get("card_tilt_enabled", DEFAULT_CARD_TILT))
-				loaded_from_web = true
-
-	if not loaded_from_web:
-		var cfg := ConfigFile.new()
-		if cfg.load(APPEARANCE_CONFIG_PATH) == OK:
-			bg_path = str(cfg.get_value("appearance", "bg_path", DEFAULT_BG_PATH))
-			bg_color = Color.html(str(cfg.get_value("appearance", "bg_color", DEFAULT_BG_COLOR.to_html(false))))
-			bg_brightness = clampf(float(cfg.get_value("appearance", "bg_brightness", DEFAULT_BRIGHTNESS)), 0.10, 1.0)
-			bg_blur = clampf(float(cfg.get_value("appearance", "bg_blur", DEFAULT_BLUR)), 0.0, 24.0)
-			card_tilt_enabled = bool(cfg.get_value("appearance", "card_tilt_enabled", DEFAULT_CARD_TILT))
-			sfx_volume = clampf(float(cfg.get_value("audio", "sfx_volume", DEFAULT_SFX_VOLUME)), 0.0, 1.0)
-
-	if bg_path != "" and not ResourceLoader.exists(bg_path):
-		bg_path = DEFAULT_BG_PATH
+	var loaded := AppearanceStore.load_settings()
+	bg_path = str(loaded["bg_path"])
+	bg_color = loaded["bg_color"]
+	bg_brightness = float(loaded["bg_brightness"])
+	bg_blur = float(loaded["bg_blur"])
+	sfx_volume = float(loaded["sfx_volume"])
+	card_tilt_enabled = bool(loaded["card_tilt_enabled"])
+	supercard_palette = str(loaded.get("supercard_palette", AppearanceStore.DEFAULT_SUPERCARD_PALETTE))
+	locale_code = LocaleManager.normalize_locale(str(loaded.get("locale", LocaleManager.detect_initial_locale())))
 
 class FullscreenCornerIcon:
 	extends Control
@@ -739,15 +752,11 @@ class FullscreenCornerIcon:
 		var t: float = pad
 		var r: float = w - pad
 		var b: float = h - pad
-		# Top-left
 		draw_line(Vector2(l, t + arm), Vector2(l, t), icon_color, sw, true)
 		draw_line(Vector2(l, t), Vector2(l + arm, t), icon_color, sw, true)
-		# Top-right
 		draw_line(Vector2(r - arm, t), Vector2(r, t), icon_color, sw, true)
 		draw_line(Vector2(r, t), Vector2(r, t + arm), icon_color, sw, true)
-		# Bottom-left
 		draw_line(Vector2(l, b - arm), Vector2(l, b), icon_color, sw, true)
 		draw_line(Vector2(l, b), Vector2(l + arm, b), icon_color, sw, true)
-		# Bottom-right
 		draw_line(Vector2(r - arm, b), Vector2(r, b), icon_color, sw, true)
 		draw_line(Vector2(r, b), Vector2(r, b - arm), icon_color, sw, true)

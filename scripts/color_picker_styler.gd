@@ -75,11 +75,11 @@ func _style_all_buttons() -> void:
 	if _grid == null:
 		return
 	var palette := {
-		"RedButton": Color(0.82, 0.16, 0.16),
-		"BlueButton": Color(0.15, 0.38, 0.85),
-		"GreenButton": Color(0.12, 0.62, 0.25),
-		"YellowButton": Color(0.84, 0.68, 0.09),
-		"PurpleButton": Color(0.38, 0.15, 0.64)
+		"RedButton": CardCatalog.get_color(CardCatalog.CLR_RED),
+		"BlueButton": CardCatalog.get_color(CardCatalog.CLR_BLUE),
+		"GreenButton": CardCatalog.get_color(CardCatalog.CLR_GREEN),
+		"YellowButton": CardCatalog.get_color(CardCatalog.CLR_YELLOW),
+		"PurpleButton": CardCatalog.get_color(CardCatalog.CLR_PURPLE)
 	}
 	for child in _grid.get_children():
 		if child is Button:
@@ -128,7 +128,7 @@ func _apply_square_style(btn: Button, base_col: Color) -> void:
 func open_for_card(card: Card) -> void:
 	if _backdrop == null or _grid == null:
 		return
-	var allow_purple: bool = (card != null and card.weight == 16)
+	var allow_purple: bool = (card != null and card.weight == CardCatalog.W_COLOR_STACK)
 	if _purple_btn != null:
 		_purple_btn.visible = allow_purple
 	var btn_sz := Vector2(152, 100) if allow_purple else Vector2(152, 152)

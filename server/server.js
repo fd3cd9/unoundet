@@ -257,6 +257,9 @@ function finalizePeerLeave(room, playerId, reason = 'left') {
         peer.disconnectTimer = null;
     }
     room.peers.delete(playerId);
+    if (room.finishedPlayerIds) {
+        room.finishedPlayerIds.delete(playerId);
+    }
     if (room.lastMaskedStates) {
         delete room.lastMaskedStates[playerId];
     }
@@ -493,6 +496,7 @@ wss.on('connection', (ws) => {
                 lastActivityAt: Date.now(),
                 lastState: null,
                 lastMaskedStates: {},
+                finishedPlayerIds: new Set(),
                 stats: new Map(),
                 matchSeq: 0,
                 matchStatsRecorded: false,
@@ -632,8 +636,10 @@ wss.on('connection', (ws) => {
                     room.lastState = null;
                     room.lastMaskedStates = {};
                     room.started = false;
+                    if (room.finishedPlayerIds) room.finishedPlayerIds.clear();
                 } else {
                     room.lastState = data.payload;
+                    syncFinishedPlayersFromState(room, data.payload);
                 }
             }
         } else if (type === 'chat') {
@@ -651,13 +657,20 @@ wss.on('connection', (ws) => {
             ws._lastChatAt = now;
 
             const cleanText = rawText.slice(0, 100);
-            broadcastToRoom(room, {
+            const isSpectatorMsg = Boolean(room.started && room.finishedPlayerIds && room.finishedPlayerIds.has(peer.id));
+            const chatPayload = {
                 type: 'chat',
                 sender_id: peer.id,
                 sender_name: peer.name,
                 text: cleanText,
+                spectator: isSpectatorMsg,
                 ts: now,
-            });
+            };
+            if (isSpectatorMsg) {
+                broadcastToSpectators(room, chatPayload);
+            } else {
+                broadcastToRoom(room, chatPayload);
+            }
         } else if (type === 'relay' || type === 'action' || type === 'sync_state') {
             if (!ws.roomCode || !rooms.has(ws.roomCode)) return;
             const room = rooms.get(ws.roomCode);
@@ -674,6 +687,7 @@ wss.on('connection', (ws) => {
                     room.started = true;
                     room.lastState = null;
                     room.lastMaskedStates = {};
+                    if (room.finishedPlayerIds) room.finishedPlayerIds.clear();
                     room.matchSeq = (room.matchSeq || 0) + 1;
                     room.matchStatsRecorded = false;
                     room.matchParticipants = new Map();
@@ -684,6 +698,7 @@ wss.on('connection', (ws) => {
                     room.started = false;
                     room.lastState = null;
                     room.lastMaskedStates = {};
+                    if (room.finishedPlayerIds) room.finishedPlayerIds.clear();
                 } else if (action === 'sync_state' && data.payload && typeof data.payload === 'object') {
                     const tid = Number(data.target_id || 0);
                     if (tid > 0) {
@@ -698,8 +713,10 @@ wss.on('connection', (ws) => {
                         room.lastState = null;
                         room.lastMaskedStates = {};
                         room.started = false;
+                        if (room.finishedPlayerIds) room.finishedPlayerIds.clear();
                     } else {
                         room.lastState = data.payload;
+                        syncFinishedPlayersFromState(room, data.payload);
                     }
                 }
             }
@@ -780,10 +797,35 @@ function generateRoomCode() {
     return rooms.has(code) ? generateRoomCode() : code;
 }
 
+function syncFinishedPlayersFromState(room, statePayload) {
+    if (!room) return;
+    if (!room.finishedPlayerIds) {
+        room.finishedPlayerIds = new Set();
+    }
+    room.finishedPlayerIds.clear();
+    if (!statePayload || statePayload.is_game_over) return;
+    const pList = Array.isArray(statePayload.players) ? statePayload.players : [];
+    for (const p of pList) {
+        if (p && Number(p.finished_rank || 0) > 0) {
+            room.finishedPlayerIds.add(Number(p.id));
+        }
+    }
+}
+
 function broadcastToRoom(room, data, excludeWs = null) {
     const msg = JSON.stringify(data);
     for (const peer of room.peers.values()) {
         if (peer.ws && peer.ws !== excludeWs && peer.ws.readyState === WebSocket.OPEN) {
+            peer.ws.send(msg);
+        }
+    }
+}
+
+function broadcastToSpectators(room, data) {
+    if (!room || !room.finishedPlayerIds) return;
+    const msg = JSON.stringify(data);
+    for (const peer of room.peers.values()) {
+        if (room.finishedPlayerIds.has(peer.id) && peer.ws && peer.ws.readyState === WebSocket.OPEN) {
             peer.ws.send(msg);
         }
     }

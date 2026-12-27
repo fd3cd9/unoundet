@@ -54,7 +54,7 @@ func _build_ui() -> void:
 	cm.add_child(cv)
 
 	_craft_header_lbl = Label.new()
-	_craft_header_lbl.text = "Craft (0/3) | Sum: 0"
+	_craft_header_lbl.text = tr("Craft (%d/3) | Sum: %d") % [0, 0]
 	_craft_header_lbl.add_theme_font_size_override("font_size", 21)
 	_craft_header_lbl.add_theme_color_override("font_color", Color(0.92, 0.84, 1.0))
 	cv.add_child(_craft_header_lbl)
@@ -68,9 +68,9 @@ func _build_ui() -> void:
 	content_row.add_child(_craft_slots_box)
 
 	var tier_hint := Label.new()
-	tier_hint.text = "<12: Change Hands\n12-20: Color Stack\n21+: +8 Wild"
+	tier_hint.text = tr("<12: Change Hands\n12-20: Color Stack / Card Drop\n21+: +8 Wild")
 	tier_hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	tier_hint.add_theme_font_size_override("font_size", 16)
+	tier_hint.add_theme_font_size_override("font_size", 14)
 	tier_hint.add_theme_color_override("font_color", Color(0.76, 0.80, 0.90))
 	content_row.add_child(tier_hint)
 
@@ -78,9 +78,9 @@ func _build_ui() -> void:
 	_craft_choice_panel = PanelContainer.new()
 	_craft_choice_panel.visible = false
 	_craft_choice_panel.z_index = 26
-	_craft_choice_panel.offset_left = 420.0
+	_craft_choice_panel.offset_left = 300.0
 	_craft_choice_panel.offset_top = 210.0
-	_craft_choice_panel.offset_right = 1500.0
+	_craft_choice_panel.offset_right = 1620.0
 	_craft_choice_panel.offset_bottom = 820.0
 	_craft_choice_panel.add_theme_stylebox_override("panel", _make_modal_style(Color(0.46, 0.24, 0.72, 0.98)))
 	add_child(_craft_choice_panel)
@@ -104,7 +104,7 @@ func _build_ui() -> void:
 	ccv.add_child(_craft_choice_title)
 
 	var sub_lbl := Label.new()
-	sub_lbl.text = "Lower tiers remain unlocked. Select one supercard to add to your hand:"
+	sub_lbl.text = tr("Lower tiers remain unlocked. Select one supercard to add to your hand:")
 	sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub_lbl.add_theme_font_size_override("font_size", 21)
 	sub_lbl.add_theme_color_override("font_color", Color(0.78, 0.82, 0.92))
@@ -168,7 +168,7 @@ func _build_ui() -> void:
 	chv.add_child(actions)
 
 	var cancel_btn := Button.new()
-	cancel_btn.text = "Cancel"
+	cancel_btn.text = tr("Cancel")
 	cancel_btn.custom_minimum_size = Vector2(180, 62)
 	cancel_btn.add_theme_font_size_override("font_size", 24)
 	cancel_btn.focus_mode = Control.FOCUS_NONE
@@ -176,7 +176,7 @@ func _build_ui() -> void:
 	actions.add_child(cancel_btn)
 
 	_change_hands_confirm_btn = Button.new()
-	_change_hands_confirm_btn.text = "Confirm Swap"
+	_change_hands_confirm_btn.text = tr("Confirm Swap")
 	_change_hands_confirm_btn.custom_minimum_size = Vector2(230, 62)
 	_change_hands_confirm_btn.add_theme_font_size_override("font_size", 24)
 	_change_hands_confirm_btn.focus_mode = Control.FOCUS_NONE
@@ -202,11 +202,7 @@ func _apply_craft_panel_style(highlighted: bool) -> void:
 	_craft_panel.add_theme_stylebox_override("panel", sb)
 
 func _clear_children(node: Node) -> void:
-	if node == null:
-		return
-	for child in node.get_children():
-		node.remove_child(child)
-		child.queue_free()
+	UiUtils.clear_children(node)
 
 func sync_state(engine: GameEngine, my_id: int, can_act: bool) -> void:
 	if _craft_panel == null:
@@ -230,7 +226,7 @@ func sync_state(engine: GameEngine, my_id: int, can_act: bool) -> void:
 		and int(engine.pending_craft_choice.get("player_id", 0)) == my_id
 	)
 	_apply_craft_panel_style(my_craft_pending)
-	_craft_header_lbl.text = "Craft (%d/3) | Sum: %d" % [stack.size(), craft_sum]
+	_craft_header_lbl.text = tr("Craft (%d/3) | Sum: %d") % [stack.size(), craft_sum]
 
 	_clear_children(_craft_slots_box)
 	for slot_idx in range(3):
@@ -273,29 +269,10 @@ func sync_state(engine: GameEngine, my_id: int, can_act: bool) -> void:
 func _show_craft_choice_modal(choice_dict: Dictionary) -> void:
 	var craft_sum: int = int(choice_dict.get("sum", 0))
 	var unlocked_options: Array = choice_dict.get("options", [])
-	_craft_choice_title.text = "Craft Complete! Sum = %d — Choose Supercard" % craft_sum
+	_craft_choice_title.text = tr("Craft Complete! Sum = %d — Choose Supercard") % craft_sum
 	_clear_children(_craft_choice_cards_box)
 
-	var defs := [
-		{
-			"weight": 15,
-			"name": "Change Hands",
-			"req": "Any Sum (<12+)",
-			"desc": "Swap hands with\nan opponent"
-		},
-		{
-			"weight": 16,
-			"name": "Color Stack",
-			"req": "Requires Sum >= 12",
-			"desc": "Dump all cards of\nchosen color"
-		},
-		{
-			"weight": 17,
-			"name": "+8 Wild",
-			"req": "Requires Sum >= 21",
-			"desc": "Pick color, +8 &\nchoose target player"
-		}
-	]
+	var defs: Array = CardCatalog.CRAFT_TIERS
 
 	for d in defs:
 		var w: int = int(d["weight"])
@@ -339,7 +316,7 @@ func _show_craft_choice_modal(choice_dict: Dictionary) -> void:
 		col_box.add_child(card_btn)
 
 		var info_lbl := Label.new()
-		info_lbl.text = "%s\n%s" % [d["desc"], "Unlocked" if is_unlocked else d["req"]]
+		info_lbl.text = "%s\n%s" % [d["desc"], tr("Unlocked") if is_unlocked else d["req"]]
 		info_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		info_lbl.add_theme_font_size_override("font_size", 18)
 		info_lbl.add_theme_color_override("font_color", Color(0.92, 0.96, 0.85) if is_unlocked else Color(0.75, 0.55, 0.55))
@@ -370,14 +347,14 @@ func _open_target_picker(engine: GameEngine, my_id: int, card_id: String, mode: 
 
 	if _target_picker_mode == "plus8":
 		_change_hands_panel.add_theme_stylebox_override("panel", _make_modal_style(Color(0.88, 0.34, 0.92, 0.98)))
-		_target_title_lbl.text = "+8 Wild — Choose Target"
-		_target_desc_lbl.text = "Choose which opponent receives the +8 penalty (next turn moves to them)."
-		_change_hands_confirm_btn.text = "Send +8"
+		_target_title_lbl.text = tr("+8 Wild — Choose Target")
+		_target_desc_lbl.text = tr("Choose which opponent receives the +8 penalty (next turn moves to them).")
+		_change_hands_confirm_btn.text = tr("Send +8")
 	else:
 		_change_hands_panel.add_theme_stylebox_override("panel", _make_modal_style(Color(0.28, 0.56, 0.95, 0.98)))
-		_target_title_lbl.text = "Change Hands — Choose Opponent"
-		_target_desc_lbl.text = "Swap your entire hand with the selected opponent (table color stays unchanged)."
-		_change_hands_confirm_btn.text = "Confirm Swap"
+		_target_title_lbl.text = tr("Change Hands — Choose Opponent")
+		_target_desc_lbl.text = tr("Swap your entire hand with the selected opponent (table color stays unchanged).")
+		_change_hands_confirm_btn.text = tr("Confirm Swap")
 
 	for p in engine.players:
 		var pid: int = int(p.get("id", 0))

@@ -106,7 +106,8 @@ static func create_opponent_panel(
 	show_trade_token: bool = false,
 	has_trade_token: bool = true,
 	token_cooldown: int = 0,
-	score_info: Dictionary = {}
+	score_info: Dictionary = {},
+	is_watched: bool = false
 ) -> PanelContainer:
 	_ensure_styles()
 
@@ -118,8 +119,13 @@ static func create_opponent_panel(
 	var sb := StyleBoxFlat.new()
 	if is_turn:
 		sb.bg_color = Color(0.24, 0.21, 0.08, 0.95)
-		sb.border_color = Color(1.0, 0.85, 0.18, 1.0)
+		sb.border_color = Color(0.76, 0.52, 1.0, 1.0) if is_watched else Color(1.0, 0.85, 0.18, 1.0)
 		sb.set_border_width_all(5)
+		sb.set_corner_radius_all(12)
+	elif is_watched:
+		sb.bg_color = Color(0.18, 0.13, 0.26, 0.94)
+		sb.border_color = Color(0.74, 0.50, 1.0, 0.98)
+		sb.set_border_width_all(4)
 		sb.set_corner_radius_all(12)
 	else:
 		sb.bg_color = Color(0.12, 0.14, 0.18, 0.85)

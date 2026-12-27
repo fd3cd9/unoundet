@@ -4,11 +4,11 @@ extends RefCounted
 static func _pick_best_color(hand: Array) -> int:
 	var counts := {1: 0, 2: 0, 3: 0, 4: 0}
 	for c in hand:
-		if c.clr in [1, 2, 3, 4]:
+		if c.clr in CardCatalog.STANDARD_COLORS:
 			counts[c.clr] += 1
-	var best_clr := 1
+	var best_clr := CardCatalog.CLR_RED
 	var best_count := -1
-	for clr in [1, 2, 3, 4]:
+	for clr in CardCatalog.STANDARD_COLORS:
 		if counts[clr] > best_count:
 			best_count = counts[clr]
 			best_clr = clr
@@ -19,11 +19,11 @@ static func _pick_best_color(hand: Array) -> int:
 static func _pick_best_color_stack(hand: Array) -> int:
 	var counts := {1: 0, 2: 0, 3: 0, 4: 0, 5: 0}
 	for c in hand:
-		if c.clr in [1, 2, 3, 4, 5]:
+		if c.clr in CardCatalog.ALL_PLAYABLE_COLORS:
 			counts[c.clr] += 1
-	var best_clr := 1
+	var best_clr := CardCatalog.CLR_RED
 	var best_count := -1
-	for clr in [1, 2, 3, 4, 5]:
+	for clr in CardCatalog.ALL_PLAYABLE_COLORS:
 		if counts[clr] > best_count:
 			best_count = counts[clr]
 			best_clr = clr
@@ -51,22 +51,124 @@ static func _pick_change_hands_target(engine: GameEngine, bot_id: int) -> Dictio
 			best_player = p
 	return best_player
 
+static func _pick_card_drop_discards(hand: Array, drop_card_id: String) -> Array:
+	var candidates: Array = _remaining_hand(hand, drop_card_id)
+	var max_drop: int = mini(3, maxi(0, candidates.size() - 1))
+	if max_drop <= 0:
+		return []
+	var best_clr: int = _pick_best_color(candidates)
+	var scored: Array = []
+	for c in candidates:
+		var keep_score: int = 10 + c.weight
+		if c.weight == CardCatalog.W_PLUS8:
+			keep_score = 100
+		elif c.weight == CardCatalog.W_PLUS4:
+			keep_score = 80
+		elif c.weight == CardCatalog.W_WILD:
+			keep_score = 60
+		elif c.weight == CardCatalog.W_PLUS2:
+			keep_score = 45
+		elif c.weight == CardCatalog.W_BLOCK or c.weight == CardCatalog.W_REVERSE:
+			keep_score = 40
+		elif c.is_purple_craft():
+			keep_score = 5
+		if c.clr == best_clr:
+			keep_score += 18
+		scored.append({ "id": c.id, "score": keep_score })
+	scored.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a["score"]) < int(b["score"])
+	)
+	var out: Array = []
+	for i in range(max_drop):
+		out.append(str(scored[i]["id"]))
+	return out
+
+static func _opening_card_value(c: Card, hand: Array, cur_card: Card) -> float:
+	if c.weight == CardCatalog.W_PLUS4:
+		return 100.0
+	if c.weight == CardCatalog.W_WILD:
+		return 85.0
+	if c.weight == CardCatalog.W_PLUS2:
+		return 75.0
+	if c.weight == CardCatalog.W_BLOCK:
+		return 65.0
+	if c.weight == CardCatalog.W_REVERSE:
+		return 48.0
+	if c.is_purple_craft():
+		if cur_card != null and cur_card.weight <= 9 and c.weight == cur_card.weight:
+			return 55.0
+		return 15.0
+	if cur_card != null and (c.clr == cur_card.clr or c.weight == cur_card.weight):
+		return 30.0
+	var same_clr: int = 0
+	for x in hand:
+		if x.clr == c.clr:
+			same_clr += 1
+	return float(same_clr) * 6.0 + float(c.weight) * 0.3
+
+static func handle_opening_draft_move(engine: GameEngine, bot_id: int) -> void:
+	if engine == null or engine.is_game_over or not engine.is_opening_draft_turn(bot_id):
+		return
+	var delay := randf_range(0.65, 1.15)
+	await Engine.get_main_loop().create_timer(delay).timeout
+	if engine == null or engine.is_game_over or not engine.is_opening_draft_turn(bot_id):
+		return
+	var bot: Dictionary = engine.find_player(bot_id)
+	if bot.is_empty():
+		return
+	var hand: Array = bot.get("hand", [])
+	var best_ti: int = -1
+	var best_mval: float = -1.0
+	var bot_purple_cnt: int = GameEngine.count_purple_in_hand(bot)
+	for ti in range(engine.table_cards.size()):
+		var mc: Card = engine.table_cards[ti]
+		if mc.is_purple_craft() and bot_purple_cnt >= 3:
+			continue
+		var v: float = _opening_card_value(mc, hand, engine.current_card)
+		if v > best_mval:
+			best_mval = v
+			best_ti = ti
+
+	if best_ti < 0:
+		engine.pass_opening_draft(bot_id)
+		return
+
+	var worst_cid: String = ""
+	var worst_hval: float = 99999.0
+	for hc in hand:
+		if hc.is_trade_locked:
+			continue
+		if engine.table_cards[best_ti].is_purple_craft() and bot_purple_cnt >= 3 and not hc.is_purple_craft():
+			continue
+		var hv: float = _opening_card_value(hc, hand, engine.current_card)
+		if hv < worst_hval:
+			worst_hval = hv
+			worst_cid = hc.id
+
+	if worst_cid != "" and best_mval > worst_hval + 2.0:
+		engine.perform_opening_swap(bot_id, worst_cid, best_ti)
+	else:
+		engine.pass_opening_draft(bot_id)
+
 static func _play_chosen_card(engine: GameEngine, bot_id: int, bot_hand: Array, card: Card) -> void:
-	if bot_hand.size() == 2 and card.weight != 16:
+	if bot_hand.size() == 2 and card.weight != CardCatalog.W_COLOR_STACK and card.weight != CardCatalog.W_CARD_DROP:
 		engine.call_uno(bot_id)
-	var chosen_color: int = 1
-	if card.weight == 16:
+	var chosen_color: int = CardCatalog.CLR_RED
+	if card.weight == CardCatalog.W_COLOR_STACK:
 		chosen_color = _pick_best_color_stack(_remaining_hand(bot_hand, card.id))
-	elif card.weight in [12, 14, 17]:
+	elif CardCatalog.is_wild_color_choice(card.weight):
 		chosen_color = _pick_best_color(_remaining_hand(bot_hand, card.id))
 	var target_id: int = 0
-	if card.weight == 15 and bot_hand.size() > 1:
+	if card.weight == CardCatalog.W_CHANGE_HANDS and bot_hand.size() > 1:
 		var target_p: Dictionary = _pick_change_hands_target(engine, bot_id)
 		target_id = int(target_p.get("id", 0))
-	elif card.weight == 17:
+	elif card.weight == CardCatalog.W_PLUS8:
 		var target_p8: Dictionary = _pick_change_hands_target(engine, bot_id)
 		target_id = int(target_p8.get("id", 0))
-	engine.play_card(bot_id, card.id, chosen_color, target_id)
+	var discard_ids: Array = []
+	if card.weight == CardCatalog.W_CARD_DROP:
+		discard_ids = _pick_card_drop_discards(bot_hand, card.id)
+	engine.play_card(bot_id, card.id, chosen_color, target_id, discard_ids)
 
 static func handle_pending_trade(engine: GameEngine, bot_id: int) -> void:
 	if engine == null or engine.is_game_over:
@@ -95,7 +197,7 @@ static func handle_pending_trade(engine: GameEngine, bot_id: int) -> void:
 	for c in bot["hand"]:
 		if c.is_trade_locked:
 			continue
-		if c.weight == 14:
+		if c.weight == CardCatalog.W_PLUS4:
 			continue
 		if sender_purple_full and c.is_purple_craft():
 			continue
@@ -160,24 +262,31 @@ static func make_bot_move(engine: GameEngine, bot_id: int) -> void:
 	if not engine.pending_trade.is_empty():
 		return
 
+	if engine.opening_draft_active:
+		return
+
 	# 0. Complete pending Supercard craft choice if active
 	if not engine.pending_craft_choice.is_empty():
 		if int(engine.pending_craft_choice.get("player_id", 0)) == bot_id:
 			var options: Array = engine.pending_craft_choice.get("options", [])
-			var best_w: int = 15
-			for w in [17, 16, 15]:
-				if w in options:
-					best_w = w
-					break
+			var best_w: int = CardCatalog.W_CHANGE_HANDS
+			if CardCatalog.W_PLUS8 in options:
+				best_w = CardCatalog.W_PLUS8
+			elif CardCatalog.W_CARD_DROP in options and CardCatalog.W_COLOR_STACK in options:
+				best_w = CardCatalog.W_CARD_DROP if randf() < 0.55 else CardCatalog.W_COLOR_STACK
+			elif CardCatalog.W_CARD_DROP in options:
+				best_w = CardCatalog.W_CARD_DROP
+			elif CardCatalog.W_COLOR_STACK in options:
+				best_w = CardCatalog.W_COLOR_STACK
 			engine.choose_crafted_card(bot_id, best_w)
 		return
 
 	var bot_hand: Array = current["hand"]
 
 	# 1. Handle active +2 penalty (counter with +2, +4, or +8)
-	if engine.pending_penalty_type == 13:
+	if engine.pending_penalty_type == CardCatalog.W_PLUS2:
 		if engine.plus_two_taken_this_penalty == 0:
-			for wanted_w in [13, 14, 17]:
+			for wanted_w in [CardCatalog.W_PLUS2, CardCatalog.W_PLUS4, CardCatalog.W_PLUS8]:
 				for c in bot_hand:
 					if c.weight == wanted_w:
 						_play_chosen_card(engine, bot_id, bot_hand, c)
@@ -186,7 +295,7 @@ static func make_bot_move(engine: GameEngine, bot_id: int) -> void:
 			engine.draw_market_card(bot_id, 0)
 			return
 		var guard := 0
-		while engine.pending_penalty_type == 13 and engine.table_cards.size() > 0 and guard < 20:
+		while engine.pending_penalty_type == CardCatalog.W_PLUS2 and engine.table_cards.size() > 0 and guard < 20:
 			guard += 1
 			var pen_purple_cnt: int = GameEngine.count_purple_in_hand(current)
 			var pen_idx: int = -1
@@ -202,9 +311,9 @@ static func make_bot_move(engine: GameEngine, bot_id: int) -> void:
 		return
 
 	# 2. Handle active +4 penalty (counter with +4 or +8)
-	if engine.pending_penalty_type == 14:
+	if engine.pending_penalty_type == CardCatalog.W_PLUS4:
 		if engine.plus_two_taken_this_penalty == 0:
-			for wanted_w in [14, 17]:
+			for wanted_w in [CardCatalog.W_PLUS4, CardCatalog.W_PLUS8]:
 				for c in bot_hand:
 					if c.weight == wanted_w:
 						_play_chosen_card(engine, bot_id, bot_hand, c)
@@ -213,10 +322,10 @@ static func make_bot_move(engine: GameEngine, bot_id: int) -> void:
 		return
 
 	# 3. Handle active +8 penalty (counter with +8 only)
-	if engine.pending_penalty_type == 17:
+	if engine.pending_penalty_type == CardCatalog.W_PLUS8:
 		if engine.plus_two_taken_this_penalty == 0:
 			for c in bot_hand:
-				if c.weight == 17:
+				if c.weight == CardCatalog.W_PLUS8:
 					_play_chosen_card(engine, bot_id, bot_hand, c)
 					return
 		engine.draw_market_card(bot_id, 0)
@@ -230,11 +339,11 @@ static func make_bot_move(engine: GameEngine, bot_id: int) -> void:
 		var check = engine.can_play_card(bot_id, c)
 		if not check["can"]:
 			continue
-		if c.weight == 14 and hold_plus4:
+		if c.weight == CardCatalog.W_PLUS4 and hold_plus4:
 			if fallback_plus4_card == null:
 				fallback_plus4_card = c
 			continue
-		if c.weight == 15 and bot_hand.size() > 1:
+		if c.weight == CardCatalog.W_CHANGE_HANDS and bot_hand.size() > 1:
 			var best_target: Dictionary = _pick_change_hands_target(engine, bot_id)
 			var opp_cards: int = best_target.get("hand", []).size()
 			if best_target.is_empty() or opp_cards >= bot_hand.size():
@@ -261,7 +370,7 @@ static func make_bot_move(engine: GameEngine, bot_id: int) -> void:
 				continue
 			var check = engine.can_play_card(bot_id, tc)
 			if check["can"]:
-				if tc.weight == 14 and hold_plus4:
+				if tc.weight == CardCatalog.W_PLUS4 and hold_plus4:
 					if fallback_market_p4_idx == -1:
 						fallback_market_p4_idx = i
 					continue

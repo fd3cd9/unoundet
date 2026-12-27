@@ -7,8 +7,8 @@ var _panel: PanelContainer
 var _history_label: RichTextLabel
 var _input_line: LineEdit
 var _send_btn: Button
-var _is_mobile_web: bool = false
-var _last_prompt_msec: int = 0
+var _title_lbl: Label
+var _last_spec_mode: bool = false
 
 var _sb_toggle_normal: StyleBoxFlat
 var _sb_toggle_unread: StyleBoxFlat
@@ -27,10 +27,6 @@ func _ready() -> void:
 	_root_ctrl.theme = ui_theme
 	add_child(_root_ctrl)
 
-	if OS.has_feature("web"):
-		var mob: Variant = JavaScriptBridge.eval("/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)", true)
-		_is_mobile_web = bool(mob)
-
 	_init_styles()
 	_build_ui()
 
@@ -40,6 +36,7 @@ func _ready() -> void:
 	Network.room_joined.connect(_on_room_changed)
 	Network.room_rejoined.connect(_on_room_rejoined)
 	Network.disconnected_from_server.connect(_on_disconnected)
+	AppOverlay.locale_changed.connect(_on_locale_changed)
 
 	_sync_panel_visibility(Network.chat_is_open)
 	_refresh_history()
@@ -60,6 +57,8 @@ func _exit_tree() -> void:
 		Network.room_rejoined.disconnect(_on_room_rejoined)
 	if Network.disconnected_from_server.is_connected(_on_disconnected):
 		Network.disconnected_from_server.disconnect(_on_disconnected)
+	if AppOverlay.locale_changed.is_connected(_on_locale_changed):
+		AppOverlay.locale_changed.disconnect(_on_locale_changed)
 
 func _init_styles() -> void:
 	_sb_toggle_normal = StyleBoxFlat.new()
@@ -127,12 +126,12 @@ func _build_ui() -> void:
 	header.add_theme_constant_override("separation", 8)
 	vbox.add_child(header)
 
-	var title := Label.new()
-	title.text = "Room Chat"
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.add_theme_font_size_override("font_size", 24)
-	title.add_theme_color_override("font_color", Color(0.85, 0.90, 0.98))
-	header.add_child(title)
+	_title_lbl = Label.new()
+	_title_lbl.text = "Room Chat"
+	_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title_lbl.add_theme_font_size_override("font_size", 24)
+	_title_lbl.add_theme_color_override("font_color", Color(0.85, 0.90, 0.98))
+	header.add_child(_title_lbl)
 
 	var close_btn := Button.new()
 	close_btn.text = "X"
@@ -166,8 +165,12 @@ func _build_ui() -> void:
 	_input_line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_input_line.placeholder_text = "Type message..."
 	_input_line.text_submitted.connect(_on_text_submitted)
-	if _is_mobile_web:
-		_input_line.gui_input.connect(_on_mobile_input_touch)
+	UiUtils.bind_mobile_web_prompt(_input_line, "Enter chat message (max 100 chars):", func(raw: String) -> void:
+		var cleaned: String = raw.strip_edges().left(100)
+		_input_line.text = cleaned
+		if cleaned != "":
+			_try_send(cleaned)
+	)
 	input_row.add_child(_input_line)
 
 	_send_btn = Button.new()
@@ -183,7 +186,7 @@ func _process(_delta: float) -> void:
 		return
 	var in_room: bool = Network.connected and Network.room_code != ""
 	var want_disabled: bool = false
-	var want_text: String = "Send"
+	var want_text: String = tr("Send")
 	if not in_room:
 		want_disabled = true
 	else:
@@ -191,6 +194,8 @@ func _process(_delta: float) -> void:
 		if rem_ms > 0:
 			want_disabled = true
 			want_text = "%.1fs" % (float(rem_ms) / 1000.0)
+	if _last_spec_mode != Network.local_is_spectator_chat:
+		_refresh_input_enabled()
 	if _send_btn.disabled != want_disabled:
 		_send_btn.disabled = want_disabled
 	if _send_btn.text != want_text:
@@ -209,13 +214,13 @@ func _sync_panel_visibility(open_state: bool) -> void:
 
 func _refresh_toggle_button() -> void:
 	if _panel.visible:
-		_toggle_btn.text = "Chat [-]"
+		_toggle_btn.text = tr("Chat [-]")
 		_toggle_btn.add_theme_stylebox_override("normal", _sb_toggle_open)
 		_toggle_btn.add_theme_stylebox_override("hover", _sb_toggle_open)
 		_toggle_btn.add_theme_stylebox_override("pressed", _sb_toggle_open)
 		_toggle_btn.add_theme_color_override("font_color", Color.WHITE)
 	elif Network.chat_unread_count > 0:
-		_toggle_btn.text = "Chat (%d)" % Network.chat_unread_count
+		_toggle_btn.text = tr("Chat (%d)") % Network.chat_unread_count
 		if Network.chat_has_unread_player_msg:
 			_toggle_btn.add_theme_stylebox_override("normal", _sb_toggle_unread)
 			_toggle_btn.add_theme_stylebox_override("hover", _sb_toggle_unread)
@@ -227,7 +232,7 @@ func _refresh_toggle_button() -> void:
 			_toggle_btn.add_theme_stylebox_override("pressed", _sb_toggle_normal)
 			_toggle_btn.add_theme_color_override("font_color", Color(0.92, 0.94, 0.98))
 	else:
-		_toggle_btn.text = "Chat"
+		_toggle_btn.text = tr("Chat")
 		_toggle_btn.add_theme_stylebox_override("normal", _sb_toggle_normal)
 		_toggle_btn.add_theme_stylebox_override("hover", _sb_toggle_normal)
 		_toggle_btn.add_theme_stylebox_override("pressed", _sb_toggle_normal)
@@ -235,8 +240,22 @@ func _refresh_toggle_button() -> void:
 
 func _refresh_input_enabled() -> void:
 	var in_room: bool = Network.connected and Network.room_code != ""
+	var is_spec: bool = in_room and Network.local_is_spectator_chat
+	_last_spec_mode = Network.local_is_spectator_chat
 	_input_line.editable = in_room
-	_input_line.placeholder_text = "Type message..." if in_room else "Join a room to chat..."
+	if not in_room:
+		_input_line.placeholder_text = tr("Join a room to chat...")
+	elif is_spec:
+		_input_line.placeholder_text = tr("Message spectators only...")
+	else:
+		_input_line.placeholder_text = tr("Type message...")
+	if _title_lbl != null:
+		if is_spec:
+			_title_lbl.text = tr("Room Chat [Spectators]")
+			_title_lbl.add_theme_color_override("font_color", Color(0.82, 0.68, 1.0))
+		else:
+			_title_lbl.text = tr("Room Chat")
+			_title_lbl.add_theme_color_override("font_color", Color(0.85, 0.90, 0.98))
 
 func _escape_bbcode(raw: String) -> String:
 	return raw.replace("[", "[lb]")
@@ -247,14 +266,16 @@ func _refresh_history() -> void:
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
 		var is_sys: bool = bool(entry.get("is_system", false))
+		var is_spec: bool = bool(entry.get("is_spectator", false))
 		var msg_txt: String = _escape_bbcode(str(entry.get("text", "")))
 		if is_sys:
 			lines.append("[color=#94a3b8][i]* %s[/i][/color]" % msg_txt)
 		else:
 			var sid: int = int(entry.get("sender_id", 0))
 			var sname: String = _escape_bbcode(str(entry.get("sender_name", "Player")))
-			var name_hex: String = "#facc15" if sid == Network.player_id else "#60a5fa"
-			lines.append("[color=%s][b]%s:[/b][/color] %s" % [name_hex, sname, msg_txt])
+			var name_hex: String = "#facc15" if sid == Network.player_id else ("#c084fc" if is_spec else "#60a5fa")
+			var spec_tag: String = "[color=#c084fc][b][SPEC][/b][/color] " if is_spec else ""
+			lines.append("%s[color=%s][b]%s:[/b][/color] %s" % [spec_tag, name_hex, sname, msg_txt])
 	_history_label.text = "\n".join(lines)
 	call_deferred("_scroll_to_bottom")
 
@@ -277,24 +298,6 @@ func _on_text_submitted(new_text: String) -> void:
 func _on_send_pressed() -> void:
 	_try_send(_input_line.text)
 
-func _on_mobile_input_touch(event: InputEvent) -> void:
-	if not _is_mobile_web or not _input_line.editable:
-		return
-	if not (event is InputEventScreenTouch and event.pressed):
-		return
-	var now: int = Time.get_ticks_msec()
-	if now - _last_prompt_msec < 450:
-		return
-	_last_prompt_msec = now
-	_input_line.accept_event()
-	_input_line.release_focus()
-	var res: Variant = JavaScriptBridge.eval("window.prompt('Enter chat message (max 100 chars):', %s)" % JSON.stringify(_input_line.text), true)
-	if typeof(res) == TYPE_STRING:
-		var cleaned: String = str(res).strip_edges().left(100)
-		_input_line.text = cleaned
-		if cleaned != "":
-			_try_send(cleaned)
-
 func _on_chat_message_received(_sender_id: int, _sender_name: String, _text: String, _is_system: bool) -> void:
 	_refresh_history()
 	_refresh_toggle_button()
@@ -315,3 +318,9 @@ func _on_room_rejoined(_code: String, _started: bool) -> void:
 func _on_disconnected() -> void:
 	_refresh_input_enabled()
 	_refresh_toggle_button()
+
+func _on_locale_changed(_code: String) -> void:
+	_refresh_input_enabled()
+	_refresh_toggle_button()
+	if _send_btn != null and Network.get_chat_cooldown_remaining_msec() <= 0:
+		_send_btn.text = tr("Send")

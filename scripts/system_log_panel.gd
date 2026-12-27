@@ -4,11 +4,16 @@ extends PanelContainer
 const MAX_LINES := 5
 
 var _rich_lbl: RichTextLabel = null
+var _hdr_lbl: Label = null
 var _regex: RegEx = null
 var _last_signature: String = ""
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and _hdr_lbl != null:
+		_hdr_lbl.text = tr("Events")
+
 func _init() -> void:
-	offset_left = 1408.0
+	offset_left = 1520.0
 	offset_top = 396.0
 	offset_right = 1880.0
 	offset_bottom = 606.0
@@ -38,12 +43,12 @@ func _init() -> void:
 	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margin.add_child(vbox)
 
-	var hdr := Label.new()
-	hdr.text = "Events"
-	hdr.add_theme_font_size_override("font_size", 16)
-	hdr.add_theme_color_override("font_color", Color(0.66, 0.75, 0.88, 0.90))
-	hdr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vbox.add_child(hdr)
+	_hdr_lbl = Label.new()
+	_hdr_lbl.text = tr("Events")
+	_hdr_lbl.add_theme_font_size_override("font_size", 16)
+	_hdr_lbl.add_theme_color_override("font_color", Color(0.66, 0.75, 0.88, 0.90))
+	_hdr_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(_hdr_lbl)
 
 	_rich_lbl = RichTextLabel.new()
 	_rich_lbl.bbcode_enabled = true

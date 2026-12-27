@@ -1,35 +1,56 @@
 extends Node2D
 
 @onready var nickname_input: LineEdit = $Root/TopBar/NicknameLine
-@onready var server_url_input: LineEdit = $Root/TopBar/ServerUrlLine
-@onready var paste_server_btn: Button = get_node_or_null("Root/TopBar/PasteBtn")
-@onready var default_server_btn: Button = get_node_or_null("Root/TopBar/DefaultServerBtn")
-@onready var status_label: Label = $Root/StatusLabel
+@onready var relay_settings_btn: Button = $Root/TopBar/RelaySettingsBtn
+@onready var status_label: Label = $Root/StatusBar/StatusMargin/StatusLabel
 
-@onready var host_btn: Button = $Root/Columns/LeftCol/HostGame
-@onready var room_code_output: LineEdit = $Root/Columns/LeftCol/RoomCodeRow/ServerIp
-@onready var copy_link_btn: Button = $Root/Columns/LeftCol/RoomCodeRow/CopyLinkBtn
-@onready var join_btn: Button = $Root/Columns/LeftCol/JoinGame
-@onready var join_code_input: LineEdit = $Root/Columns/LeftCol/CodeLine
+@onready var host_btn: Button = $Root/Columns/LeftCard/LeftMargin/LeftCol/HostGame
+@onready var room_code_output: LineEdit = $Root/Columns/LeftCard/LeftMargin/LeftCol/RoomCodeRow/ServerIp
+@onready var copy_link_btn: Button = $Root/Columns/LeftCard/LeftMargin/LeftCol/RoomCodeRow/CopyLinkBtn
+@onready var join_btn: Button = $Root/Columns/LeftCard/LeftMargin/LeftCol/JoinGame
+@onready var join_code_input: LineEdit = $Root/Columns/LeftCard/LeftMargin/LeftCol/CodeLine
+@onready var relay_hint_label: Label = $Root/Columns/LeftCard/LeftMargin/LeftCol/RelayHintLabel
 
-@onready var players_label: Label = $Root/Columns/CenterCol/ConnectedPlayers
-@onready var start_btn: Button = $Root/Columns/CenterCol/StartGame
+@onready var center_col: VBoxContainer = $Root/Columns/CenterCard/CenterMargin/CenterCol
+@onready var players_label: Label = $Root/Columns/CenterCard/CenterMargin/CenterCol/PlayersBackdrop/PlayersMargin/ConnectedPlayers
+@onready var start_btn: Button = $Root/Columns/CenterCard/CenterMargin/CenterCol/StartGame
 
-@onready var right_col: VBoxContainer = $Root/Columns/RightCol
+@onready var right_col: VBoxContainer = $Root/Columns/RightCard/RightMargin/RightCol
 
 var _pending_action: String = "" # "create" or "join"
 var _pending_join_code: String = ""
 var _mode_rules_panel: ModeRulesPanel
-var _is_mobile_web: bool = false
-var _last_prompt_msec: int = 0
+var _relay_modal: RelaySettingsModal
 var _bot_controls_row: HBoxContainer = null
 var _bot_minus_btn: Button = null
 var _bot_plus_btn: Button = null
 var _bot_count_lbl: Label = null
 
+var _sb_player_row: StyleBoxFlat
+var _sb_player_row_you: StyleBoxFlat
+var _sb_player_row_bot: StyleBoxFlat
+
+func _enter_active_match_scene() -> void:
+	if is_inside_tree():
+		get_tree().change_scene_to_file("res://lobby_online/lobby_online.tscn")
+
 func _ready() -> void:
+	var already_in_started_match: bool = (
+		Network.connected
+		and Network.room_code != ""
+		and Network.active_room_code == Network.room_code
+		and Network.active_match_started
+	)
+	if already_in_started_match:
+		Network.last_game_results.clear()
+		Network.last_game_was_online = true
+		call_deferred("_enter_active_match_scene")
+		return
+
 	Network.pending_game_state.clear()
 	Network.last_game_results.clear()
+
+	_init_row_styles()
 
 	Network.connected_to_server.connect(_on_connected_to_server)
 	Network.disconnected_from_server.connect(_on_disconnected_from_server)
@@ -41,39 +62,17 @@ func _ready() -> void:
 	Network.error_received.connect(_on_error_received)
 	Network.error_code_received.connect(_on_error_code_received)
 
-	if OS.has_feature("web"):
-		var mob: Variant = JavaScriptBridge.eval("/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)", true)
-		_is_mobile_web = bool(mob)
-
-	var top_bar: Node = get_node_or_null("Root/TopBar")
-	if paste_server_btn == null and top_bar != null:
-		paste_server_btn = Button.new()
-		paste_server_btn.name = "PasteBtn"
-		paste_server_btn.custom_minimum_size = Vector2(140, 74)
-		paste_server_btn.text = "Paste"
-		top_bar.add_child(paste_server_btn)
-	if default_server_btn == null and top_bar != null:
-		default_server_btn = Button.new()
-		default_server_btn.name = "DefaultServerBtn"
-		default_server_btn.custom_minimum_size = Vector2(166, 74)
-		default_server_btn.text = "Default"
-		top_bar.add_child(default_server_btn)
-
 	nickname_input.text = Network.my_nickname
-	server_url_input.text = Network.server_url
 	nickname_input.text_changed.connect(_on_profile_inputs_changed)
-	server_url_input.text_changed.connect(_on_profile_inputs_changed)
 	nickname_input.focus_exited.connect(_save_profile_inputs)
-	server_url_input.focus_exited.connect(_save_profile_inputs)
-	if _is_mobile_web:
-		nickname_input.gui_input.connect(_on_mobile_line_gui_input.bind(nickname_input, "Enter nickname:", false))
-		server_url_input.gui_input.connect(_on_mobile_line_gui_input.bind(server_url_input, "Enter relay server URL (wss://...):", false))
-		join_code_input.gui_input.connect(_on_mobile_line_gui_input.bind(join_code_input, "Enter 4-letter room code:", true))
+	UiUtils.bind_mobile_web_prompt(nickname_input, "Enter nickname:", _apply_mobile_line_text.bind(nickname_input, false))
+	UiUtils.bind_mobile_web_prompt(join_code_input, "Enter 4-letter room code:", _apply_mobile_line_text.bind(join_code_input, true))
 
-	if paste_server_btn != null:
-		paste_server_btn.pressed.connect(_on_paste_server_pressed)
-	if default_server_btn != null:
-		default_server_btn.pressed.connect(_on_default_server_pressed)
+	_relay_modal = RelaySettingsModal.new()
+	_relay_modal.url_saved.connect(_on_relay_url_saved)
+	_relay_modal.status_message.connect(func(msg: String) -> void: status_label.text = msg)
+	add_child(_relay_modal)
+
 	room_code_output.text = Network.room_code
 	copy_link_btn.disabled = (Network.room_code == "")
 	start_btn.disabled = true
@@ -89,12 +88,13 @@ func _ready() -> void:
 	rules_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rules_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	rules_scroll.add_child(_mode_rules_panel)
-	var mount: Node = get_node_or_null("Root/Columns/RightCol/ModeRulesMount")
+	var mount: Node = get_node_or_null("Root/Columns/RightCard/RightMargin/RightCol/ModeRulesMount")
 	if mount != null:
 		mount.add_child(rules_scroll)
 	else:
 		right_col.add_child(rules_scroll)
 
+	_refresh_relay_hint()
 	_refresh_settings_ui()
 	_refresh_players_ui()
 
@@ -145,11 +145,28 @@ func _exit_tree() -> void:
 	if Network.error_code_received.is_connected(_on_error_code_received):
 		Network.error_code_received.disconnect(_on_error_code_received)
 
+func _init_row_styles() -> void:
+	_sb_player_row = StyleBoxFlat.new()
+	_sb_player_row.bg_color = Color(0.11, 0.14, 0.21, 0.92)
+	_sb_player_row.border_color = Color(0.28, 0.35, 0.48, 0.72)
+	_sb_player_row.set_border_width_all(2)
+	_sb_player_row.set_corner_radius_all(10)
+
+	_sb_player_row_you = StyleBoxFlat.new()
+	_sb_player_row_you.bg_color = Color(0.18, 0.17, 0.10, 0.94)
+	_sb_player_row_you.border_color = Color(0.95, 0.80, 0.22, 0.90)
+	_sb_player_row_you.set_border_width_all(2)
+	_sb_player_row_you.set_corner_radius_all(10)
+
+	_sb_player_row_bot = StyleBoxFlat.new()
+	_sb_player_row_bot.bg_color = Color(0.09, 0.14, 0.22, 0.86)
+	_sb_player_row_bot.border_color = Color(0.30, 0.50, 0.72, 0.65)
+	_sb_player_row_bot.set_border_width_all(2)
+	_sb_player_row_bot.set_corner_radius_all(10)
+
 func _setup_bot_controls_ui() -> void:
-	var center_col: Node = get_node_or_null("Root/Columns/CenterCol")
 	if center_col == null:
 		return
-	players_label.custom_minimum_size = Vector2(0, 356)
 
 	_bot_controls_row = HBoxContainer.new()
 	_bot_controls_row.add_theme_constant_override("separation", 12)
@@ -158,34 +175,56 @@ func _setup_bot_controls_ui() -> void:
 	var bot_title := Label.new()
 	bot_title.text = "Bots in Room:"
 	bot_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bot_title.add_theme_font_size_override("font_size", 26)
+	bot_title.add_theme_font_size_override("font_size", 24)
+	bot_title.add_theme_color_override("font_color", Color(0.86, 0.91, 0.98))
 	_bot_controls_row.add_child(bot_title)
 
 	_bot_minus_btn = Button.new()
 	_bot_minus_btn.text = "-"
-	_bot_minus_btn.custom_minimum_size = Vector2(56, 50)
+	_bot_minus_btn.custom_minimum_size = Vector2(54, 48)
 	_bot_minus_btn.focus_mode = Control.FOCUS_NONE
-	_bot_minus_btn.add_theme_font_size_override("font_size", 28)
+	_bot_minus_btn.add_theme_font_size_override("font_size", 26)
 	_bot_minus_btn.pressed.connect(_on_bot_delta_pressed.bind(-1))
 	_bot_controls_row.add_child(_bot_minus_btn)
 
 	_bot_count_lbl = Label.new()
 	_bot_count_lbl.text = "0"
-	_bot_count_lbl.custom_minimum_size = Vector2(56, 0)
+	_bot_count_lbl.custom_minimum_size = Vector2(48, 0)
 	_bot_count_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_bot_count_lbl.add_theme_font_size_override("font_size", 28)
+	_bot_count_lbl.add_theme_font_size_override("font_size", 26)
 	_bot_controls_row.add_child(_bot_count_lbl)
 
 	_bot_plus_btn = Button.new()
 	_bot_plus_btn.text = "+"
-	_bot_plus_btn.custom_minimum_size = Vector2(56, 50)
+	_bot_plus_btn.custom_minimum_size = Vector2(54, 48)
 	_bot_plus_btn.focus_mode = Control.FOCUS_NONE
-	_bot_plus_btn.add_theme_font_size_override("font_size", 28)
+	_bot_plus_btn.add_theme_font_size_override("font_size", 26)
 	_bot_plus_btn.pressed.connect(_on_bot_delta_pressed.bind(1))
 	_bot_controls_row.add_child(_bot_plus_btn)
 
 	center_col.add_child(_bot_controls_row)
 	center_col.move_child(_bot_controls_row, start_btn.get_index())
+
+func _refresh_relay_hint() -> void:
+	var url: String = Network.server_url.strip_edges()
+	if url == "":
+		url = UnoNetworkRelay.DEFAULT_SERVER_URL
+	var short_host: String = url.replace("wss://", "").replace("ws://", "")
+	if relay_hint_label != null:
+		relay_hint_label.text = "Relay: %s" % short_host
+		relay_hint_label.tooltip_text = url
+	if relay_settings_btn != null:
+		relay_settings_btn.tooltip_text = "Active relay: %s" % url
+
+func _on_relay_settings_pressed() -> void:
+	if _relay_modal != null:
+		_relay_modal.open_with_url(Network.server_url)
+
+func _on_relay_url_saved(new_url: String) -> void:
+	Network.server_url = new_url
+	Network.save_config()
+	_refresh_relay_hint()
+	status_label.text = "Relay server updated: %s" % new_url
 
 func _on_bot_delta_pressed(delta: int) -> void:
 	if not Network.is_host() or Network.room_code == "":
@@ -204,25 +243,19 @@ func _get_nickname() -> String:
 
 func _on_profile_inputs_changed(_new_text: String) -> void:
 	Network.my_nickname = _get_nickname()
-	var raw_url: String = server_url_input.text.strip_edges()
-	if raw_url != "":
-		Network.server_url = raw_url
 
 func _save_profile_inputs() -> void:
 	Network.my_nickname = _get_nickname()
-	var raw_url: String = server_url_input.text.strip_edges()
-	if raw_url != "":
-		Network.server_url = raw_url
 	Network.save_config()
 
 func _ensure_connected_and_run(action: String, code: String = "") -> void:
 	_pending_action = action
 	_pending_join_code = code
 	_save_profile_inputs()
-	var raw_url: String = server_url_input.text.strip_edges()
+	var raw_url: String = Network.server_url.strip_edges()
 	if raw_url == "":
 		_pending_action = ""
-		status_label.text = "Enter relay server URL first or click Default (%s)." % UnoNetworkRelay.DEFAULT_SERVER_URL
+		status_label.text = "Open Server Settings to enter a relay URL or use default."
 		return
 	var normalized_url: String = UnoNetworkRelay.normalize_server_url(raw_url)
 	if Network.connected and Network.connected_url == normalized_url:
@@ -249,6 +282,7 @@ func _execute_pending_action() -> void:
 
 func _on_connected_to_server() -> void:
 	status_label.text = "Connected to %s" % Network.connected_url
+	_refresh_relay_hint()
 	if _pending_action != "":
 		_execute_pending_action()
 
@@ -336,10 +370,22 @@ func _on_message_received(data: Dictionary) -> void:
 		Network.set_active_match(Network.room_code, true)
 		get_tree().change_scene_to_file("res://lobby_online/lobby_online.tscn")
 
+func _build_player_card(sb: StyleBoxFlat) -> Array:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", sb)
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 16)
+	margin.add_theme_constant_override("margin_right", 16)
+	margin.add_theme_constant_override("margin_top", 12)
+	margin.add_theme_constant_override("margin_bottom", 12)
+	card.add_child(margin)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	margin.add_child(row)
+	return [card, row]
+
 func _refresh_players_ui() -> void:
-	for child in players_label.get_children():
-		players_label.remove_child(child)
-		child.queue_free()
+	UiUtils.clear_children(players_label)
 
 	if Network.peers.is_empty():
 		players_label.text = "No players in room yet"
@@ -367,50 +413,37 @@ func _refresh_players_ui() -> void:
 
 	for p in Network.peers:
 		var pid: int = int(p["id"])
+		var is_you: bool = (pid == Network.player_id)
 		var tag: String = " (Host)" if pid == Network.host_id else ""
-		var you: String = " [You]" if pid == Network.player_id else ""
+		var you: String = " [You]" if is_you else ""
 		var offline_tag: String = " [Offline]" if bool(p.get("disconnected", false)) else ""
 
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
+		var pair: Array = _build_player_card(_sb_player_row_you if is_you else _sb_player_row)
+		var card: PanelContainer = pair[0]
+		var row: HBoxContainer = pair[1]
 
 		var name_lbl := Label.new()
 		name_lbl.text = "%s%s%s%s" % [p["name"], tag, you, offline_tag]
-		name_lbl.add_theme_font_size_override("font_size", 30)
+		name_lbl.add_theme_font_size_override("font_size", 26)
+		name_lbl.add_theme_color_override("font_color", Color(1.0, 0.94, 0.65) if is_you else Color(0.95, 0.97, 1.0))
 		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_lbl.clip_text = true
+		name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		row.add_child(name_lbl)
 
-		var trophy_icon := StatBadgeIcon.new(StatBadgeIcon.BadgeType.TROPHY, Vector2(30, 30))
-		trophy_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(trophy_icon)
-
-		var wins_lbl := Label.new()
-		wins_lbl.text = str(Network.get_player_wins(pid))
-		wins_lbl.add_theme_font_size_override("font_size", 30)
-		wins_lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.25))
-		row.add_child(wins_lbl)
-
-		var cross_icon := StatBadgeIcon.new(StatBadgeIcon.BadgeType.LOSS_CROSS, Vector2(26, 26))
-		cross_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(cross_icon)
-
-		var losses_lbl := Label.new()
-		losses_lbl.text = str(Network.get_player_losses(pid))
-		losses_lbl.add_theme_font_size_override("font_size", 30)
-		losses_lbl.add_theme_color_override("font_color", Color(0.98, 0.35, 0.35))
-		row.add_child(losses_lbl)
-
-		vbox.add_child(row)
+		UiUtils.append_wl_badges(row, Network.get_player_wins(pid), Network.get_player_losses(pid), Vector2(28, 28), Vector2(24, 24), 26)
+		vbox.add_child(card)
 
 	for b_idx in range(1, bot_count + 1):
-		var bot_row := HBoxContainer.new()
-		bot_row.add_theme_constant_override("separation", 10)
+		var bpair: Array = _build_player_card(_sb_player_row_bot)
+		var bcard: PanelContainer = bpair[0]
+		var brow: HBoxContainer = bpair[1]
 		var bot_lbl := Label.new()
 		bot_lbl.text = "Bot %d [Bot]" % b_idx
-		bot_lbl.add_theme_font_size_override("font_size", 28)
+		bot_lbl.add_theme_font_size_override("font_size", 25)
 		bot_lbl.add_theme_color_override("font_color", Color(0.68, 0.84, 0.98))
-		bot_row.add_child(bot_lbl)
-		vbox.add_child(bot_row)
+		brow.add_child(bot_lbl)
+		vbox.add_child(bcard)
 
 	var total_players: int = Network.peers.size() + bot_count
 	start_btn.disabled = not (Network.is_host() and total_players >= 2 and total_players <= 4)
@@ -445,25 +478,6 @@ func _on_join_game_pressed() -> void:
 		return
 	_ensure_connected_and_run("join", code)
 
-func _on_paste_server_pressed() -> void:
-	var pasted: String = DisplayServer.clipboard_get().strip_edges()
-	if pasted == "" and OS.has_feature("web"):
-		var res: Variant = JavaScriptBridge.eval("window.prompt('Paste relay server URL (wss://...):', '')", true)
-		if typeof(res) == TYPE_STRING:
-			pasted = str(res).strip_edges()
-	if pasted == "":
-		status_label.text = "Clipboard is empty. Type URL or click Default."
-		return
-	var normalized: String = UnoNetworkRelay.normalize_server_url(pasted)
-	server_url_input.text = normalized if normalized != "" else pasted
-	_save_profile_inputs()
-	status_label.text = "Server URL pasted: %s" % server_url_input.text
-
-func _on_default_server_pressed() -> void:
-	server_url_input.text = UnoNetworkRelay.DEFAULT_SERVER_URL
-	_save_profile_inputs()
-	status_label.text = "Default relay server selected: %s" % UnoNetworkRelay.DEFAULT_SERVER_URL
-
 func _on_copy_link_pressed() -> void:
 	var link: String = Network.get_invite_link()
 	if link == "":
@@ -475,33 +489,17 @@ func _on_copy_link_pressed() -> void:
 	else:
 		status_label.text = "Copy from prompt or share code: %s" % Network.room_code
 
-func _on_mobile_line_gui_input(event: InputEvent, line: LineEdit, prompt_title: String, uppercase_val: bool) -> void:
-	if not _is_mobile_web:
-		return
-	if not (event is InputEventScreenTouch and event.pressed):
-		return
-	var now: int = Time.get_ticks_msec()
-	if now - _last_prompt_msec < 450:
-		return
-	_last_prompt_msec = now
-	line.accept_event()
-	line.release_focus()
-	var res: Variant = JavaScriptBridge.eval("window.prompt(%s, %s)" % [JSON.stringify(prompt_title), JSON.stringify(line.text)], true)
-	if typeof(res) == TYPE_STRING:
-		var cleaned: String = str(res).strip_edges()
-		if uppercase_val:
-			if cleaned.contains("room="):
-				var parts: PackedStringArray = cleaned.split("room=", true, 1)
-				if parts.size() == 2:
-					cleaned = parts[1].split("&", true, 1)[0].strip_edges()
-			cleaned = cleaned.to_upper()
-		elif line == server_url_input and cleaned != "":
-			var norm: String = UnoNetworkRelay.normalize_server_url(cleaned)
-			if norm != "":
-				cleaned = norm
-		line.text = cleaned
-		_on_profile_inputs_changed(cleaned)
-		_save_profile_inputs()
+func _apply_mobile_line_text(raw: String, line: LineEdit, uppercase_val: bool) -> void:
+	var cleaned: String = raw.strip_edges()
+	if uppercase_val:
+		if cleaned.contains("room="):
+			var parts: PackedStringArray = cleaned.split("room=", true, 1)
+			if parts.size() == 2:
+				cleaned = parts[1].split("&", true, 1)[0].strip_edges()
+		cleaned = cleaned.to_upper()
+	line.text = cleaned
+	_on_profile_inputs_changed(cleaned)
+	_save_profile_inputs()
 
 func _on_back_pressed() -> void:
 	_save_profile_inputs()

@@ -17,11 +17,11 @@ static func _defaults() -> Dictionary:
 		"wild_tempo_weights": [12, 14],
 		"purple_craft_slot_points": 25,
 		"supercard_play_points": 50,
-		"supercard_weights": [15, 16, 17],
+		"supercard_weights": [15, 16, 17, 18],
 		"color_stack_bonus_per_discarded_card": 0,
-		"combo_multipliers": [1.0, 1.2, 1.5, 1.8, 2.0],
-		"empty_hand_bonus": 100,
-		"domination_control_weights": [11, 13, 14, 17],
+		"combo_multipliers": [1.0, 1.1, 1.2, 1.3, 1.4, 1.5],
+		"empty_hand_bonus": 70,
+		"domination_control_weights": [10, 11, 13, 14, 17],
 		"domination_bonuses": [15, 30, 50]
 	}
 
@@ -79,7 +79,7 @@ static func get_card_base_points(card: Card) -> int:
 	var cfg: Dictionary = get_config()
 	if card.is_purple_craft():
 		return int(cfg.get("purple_craft_slot_points", 25))
-	var super_weights: Array = cfg.get("supercard_weights", [15, 16, 17])
+	var super_weights: Array = cfg.get("supercard_weights", [15, 16, 17, 18])
 	if _int_array_contains(super_weights, card.weight):
 		return int(cfg.get("supercard_play_points", 50))
 	var wild_weights: Array = cfg.get("wild_tempo_weights", [12, 14])
@@ -98,10 +98,10 @@ static func get_color_stack_extra_per_card() -> int:
 static func get_combo_multipliers() -> Array[float]:
 	var cfg: Dictionary = get_config()
 	var out: Array[float] = []
-	for v in cfg.get("combo_multipliers", [1.0, 1.2, 1.5, 1.8, 2.0]):
+	for v in cfg.get("combo_multipliers", [1.0, 1.1, 1.2, 1.3, 1.4, 1.5]):
 		out.append(maxf(1.0, float(v)))
 	if out.is_empty():
-		out = [1.0, 1.2, 1.5, 1.8, 2.0]
+		out = [1.0, 1.1, 1.2, 1.3, 1.4, 1.5]
 	return out
 
 static func get_combo_multiplier_for_step(step_idx: int) -> float:
@@ -113,13 +113,13 @@ static func get_max_combo_step() -> int:
 	return maxi(0, get_combo_multipliers().size() - 1)
 
 static func get_empty_hand_bonus() -> int:
-	return int(get_config().get("empty_hand_bonus", 100))
+	return int(get_config().get("empty_hand_bonus", 70))
 
 static func is_domination_control_card(card: Card) -> bool:
 	if card == null or card.is_purple_craft():
 		return false
 	var cfg: Dictionary = get_config()
-	var weights: Array = cfg.get("domination_control_weights", [11, 13, 14, 17])
+	var weights: Array = cfg.get("domination_control_weights", [10, 11, 13, 14, 17])
 	return _int_array_contains(weights, card.weight)
 
 static func get_domination_bonus_for_streak(streak: int) -> int:

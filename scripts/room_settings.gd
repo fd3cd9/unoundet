@@ -31,30 +31,62 @@ const WIN_CONDITION_DEFS := {
 	}
 }
 
+const RULE_CATEGORY_GLOBAL := "global"
+const RULE_CATEGORY_CARD := "card"
+
+const RULE_CATEGORY_ORDER := [RULE_CATEGORY_GLOBAL, RULE_CATEGORY_CARD]
+
+const RULE_CATEGORY_DEFS := {
+	RULE_CATEGORY_GLOBAL: {
+		"title": "Global Match Rules",
+		"accent": Color(0.45, 0.80, 1.0)
+	},
+	RULE_CATEGORY_CARD: {
+		"title": "Card Rules",
+		"accent": Color(1.0, 0.78, 0.36)
+	}
+}
+
 const RULE_DEFS := {
 	"enable_open_market": {
 		"title": "Open Market",
-		"desc": "3 face-up market cards instead of blind deck"
+		"desc": "3 face-up market cards instead of blind deck",
+		"category": RULE_CATEGORY_GLOBAL
+	},
+	"enable_opening_swap": {
+		"title": "Opening Market Swap",
+		"desc": "Pre-match reverse-order 1-card swap with market (starter last, no refill)",
+		"category": RULE_CATEGORY_GLOBAL
 	},
 	"enable_blind_trade": {
 		"title": "Blind Trade",
-		"desc": "Swap unlocked cards + 1 Return token (5 of your turns or accept trade to recharge)"
-	},
-	"enable_plus4_balance": {
-		"title": "+4 Balance",
-		"desc": "No +4 in start hand, +4 draw penalty, or immediate +4 refill"
+		"desc": "Swap unlocked cards + 1 Return token (5 of your turns or accept trade to recharge)",
+		"category": RULE_CATEGORY_GLOBAL
 	},
 	"enable_stacking": {
 		"title": "Sum +2 / +4 / +8",
-		"desc": "Stack +2 / +4 / +8 penalties onto the next player"
-	},
-	"instant_market_refill": {
-		"title": "Instant Refill (+2)",
-		"desc": "Refill each market slot immediately during +2 penalty"
+		"desc": "Stack +2 / +4 / +8 penalties onto the next player",
+		"category": RULE_CATEGORY_GLOBAL
 	},
 	"enable_super_craft": {
 		"title": "Purple Craft & Supercards",
-		"desc": "7th purple card (3-6), every 8th market card, craft 3 into Supercards"
+		"desc": "7th purple card (3-6), every 8th market card, craft 3 into Supercards",
+		"category": RULE_CATEGORY_GLOBAL
+	},
+	"enable_reverse_as_block_1v1": {
+		"title": "Reverse = Block (1v1)",
+		"desc": "In 1v1, Reverse skips opponent and counts for Domination",
+		"category": RULE_CATEGORY_CARD
+	},
+	"enable_plus4_balance": {
+		"title": "+4 Balance",
+		"desc": "No +4 in start hand, +4 draw penalty, or immediate +4 refill",
+		"category": RULE_CATEGORY_CARD
+	},
+	"instant_market_refill": {
+		"title": "Instant Refill (+2)",
+		"desc": "Refill each market slot immediately during +2 penalty",
+		"category": RULE_CATEGORY_CARD
 	}
 }
 
@@ -63,19 +95,22 @@ const MODE_DEFS := {
 		"name": "UNO Undete",
 		"summary": "Fast tactical mode with open market, trades & +4 balance.",
 		"locked_on": ["enable_open_market", "enable_blind_trade", "enable_plus4_balance"],
-		"optional": ["enable_stacking", "instant_market_refill"]
+		"default_on": ["enable_opening_swap", "enable_reverse_as_block_1v1"],
+		"optional": ["enable_opening_swap", "enable_stacking", "enable_reverse_as_block_1v1", "instant_market_refill"]
 	},
 	MODE_CLASSIC: {
 		"name": "UNO Classic",
 		"summary": "Classic UNO deck rules. Enable extra rules if desired.",
 		"locked_on": [],
-		"optional": ["enable_open_market", "enable_blind_trade", "enable_plus4_balance", "enable_stacking"]
+		"default_on": ["enable_reverse_as_block_1v1"],
+		"optional": ["enable_open_market", "enable_opening_swap", "enable_blind_trade", "enable_stacking", "enable_reverse_as_block_1v1", "enable_plus4_balance"]
 	},
 	MODE_SUPER_CRAFT: {
 		"name": "Super Craft Undete",
-		"summary": "UNO Undete + purple craft cards forged into Change Hands, Color Stack & +8.",
+		"summary": "UNO Undete + purple craft forged into Change Hands, Color Stack, Card Drop & +8.",
 		"locked_on": ["enable_open_market", "enable_blind_trade", "enable_plus4_balance", "enable_super_craft"],
-		"optional": ["enable_stacking", "instant_market_refill"]
+		"default_on": ["enable_opening_swap", "enable_reverse_as_block_1v1"],
+		"optional": ["enable_opening_swap", "enable_stacking", "enable_reverse_as_block_1v1", "instant_market_refill"]
 	}
 }
 
@@ -83,14 +118,15 @@ var game_mode: String = MODE_UNDETE
 var win_condition: String = WIN_ELIMINATION
 var score_rush_target: int = 500
 var enable_open_market: bool = true
+var enable_opening_swap: bool = true
 var instant_market_refill: bool = false
 var enable_blind_trade: bool = true
 var enable_stacking: bool = false
+var enable_reverse_as_block_1v1: bool = true
 var enable_plus4_balance: bool = true
 var enable_super_craft: bool = false
 var online_bot_count: int = 0
 var extra_rules: Dictionary = {}
-var active_modifiers: Array = []
 
 func _init() -> void:
 	score_rush_target = ScoreRushBalance.get_default_target_score()
@@ -98,12 +134,14 @@ func _init() -> void:
 
 func set_mode(new_mode: String) -> void:
 	game_mode = new_mode if MODE_DEFS.has(new_mode) else MODE_UNDETE
-	# Reset all rules to OFF, then activate locked base rules for the mode.
+	# Reset all rules to OFF, then activate locked base rules and mode defaults.
 	for rule_key in RULE_DEFS.keys():
 		set_rule_value(str(rule_key), false)
 	var mode_def: Dictionary = MODE_DEFS[game_mode]
 	for locked_key in mode_def.get("locked_on", []):
 		set_rule_value(str(locked_key), true)
+	for def_key in mode_def.get("default_on", []):
+		set_rule_value(str(def_key), true)
 
 func set_win_condition(new_win: String) -> void:
 	win_condition = new_win if WIN_CONDITION_DEFS.has(new_win) else WIN_ELIMINATION
@@ -160,9 +198,11 @@ func get_optional_rules() -> Array:
 func get_rule_value(rule_key: String) -> bool:
 	match rule_key:
 		"enable_open_market": return enable_open_market
+		"enable_opening_swap": return enable_opening_swap
 		"instant_market_refill": return instant_market_refill
 		"enable_blind_trade": return enable_blind_trade
 		"enable_stacking": return enable_stacking
+		"enable_reverse_as_block_1v1": return enable_reverse_as_block_1v1
 		"enable_plus4_balance": return enable_plus4_balance
 		"enable_super_craft": return enable_super_craft
 		_: return bool(extra_rules.get(rule_key, false))
@@ -170,9 +210,11 @@ func get_rule_value(rule_key: String) -> bool:
 func set_rule_value(rule_key: String, val: bool) -> void:
 	match rule_key:
 		"enable_open_market": enable_open_market = val
+		"enable_opening_swap": enable_opening_swap = val
 		"instant_market_refill": instant_market_refill = val
 		"enable_blind_trade": enable_blind_trade = val
 		"enable_stacking": enable_stacking = val
+		"enable_reverse_as_block_1v1": enable_reverse_as_block_1v1 = val
 		"enable_plus4_balance": enable_plus4_balance = val
 		"enable_super_craft": enable_super_craft = val
 		_: extra_rules[rule_key] = val
@@ -184,14 +226,15 @@ func to_dict() -> Dictionary:
 		"win_condition": win_condition,
 		"score_rush_target": score_rush_target,
 		"enable_open_market": enable_open_market,
+		"enable_opening_swap": enable_opening_swap,
 		"instant_market_refill": instant_market_refill,
 		"enable_blind_trade": enable_blind_trade,
 		"enable_stacking": enable_stacking,
+		"enable_reverse_as_block_1v1": enable_reverse_as_block_1v1,
 		"enable_plus4_balance": enable_plus4_balance,
 		"enable_super_craft": enable_super_craft,
 		"online_bot_count": clampi(online_bot_count, 0, 3),
-		"extra_rules": extra_rules.duplicate(),
-		"active_modifiers": active_modifiers.duplicate()
+		"extra_rules": extra_rules.duplicate()
 	}
 
 static func from_dict(dict: Dictionary) -> RoomSettings:
@@ -212,6 +255,5 @@ static func from_dict(dict: Dictionary) -> RoomSettings:
 			if str(k) in mode_def.get("optional", []):
 				rs.extra_rules[str(k)] = bool(raw_extra[k])
 	rs.online_bot_count = clampi(int(dict.get("online_bot_count", 0)), 0, 3)
-	rs.active_modifiers = dict.get("active_modifiers", []).duplicate()
 	rs.enforce_mode_constraints()
 	return rs

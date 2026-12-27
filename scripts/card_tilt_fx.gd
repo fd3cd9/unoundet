@@ -125,7 +125,7 @@ func _init(
 	_hover_scale_max = maxf(1.0, hover_scale_max)
 	_manage_z_index = manage_z_index
 	if card != null:
-		_is_glossy = card.weight in [12, 14, 15, 16, 17]
+		_is_glossy = CardCatalog.is_glossy(card.weight)
 
 	custom_minimum_size = min_size
 	size = min_size

@@ -63,10 +63,10 @@ static func update_purple_counter(refs: Dictionary, visible_flag: bool, turns_le
 	if not visible_flag:
 		return
 	if turns_left <= 1:
-		lbl.text = "Purple: NEXT!"
+		lbl.text = TranslationServer.translate("Purple: NEXT!")
 		lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.30))
 	else:
-		lbl.text = "Purple in: %d" % turns_left
+		lbl.text = TranslationServer.translate("Purple in: %d") % turns_left
 		lbl.add_theme_color_override("font_color", Color(0.94, 0.88, 1.0))
 
 static func create_local_token_pill() -> Dictionary:
@@ -124,19 +124,19 @@ static func update_local_token_pill(refs: Dictionary, visible_flag: bool, has_to
 		return
 	badge.set_token_state(has_token, cooldown)
 	if has_token:
-		lbl.text = "Return: 1/1"
+		lbl.text = TranslationServer.translate("Return: 1/1")
 		lbl.add_theme_color_override("font_color", Color(0.82, 0.94, 1.0))
 	else:
-		lbl.text = "Return: %dt" % maxi(1, cooldown)
+		lbl.text = TranslationServer.translate("Return: %dt") % maxi(1, cooldown)
 		lbl.add_theme_color_override("font_color", Color(0.64, 0.70, 0.80))
 
 static func create_local_score_panel() -> Dictionary:
 	var panel := PanelContainer.new()
 	panel.visible = false
-	panel.offset_left = 26.0
-	panel.offset_top = 898.0
-	panel.offset_right = 228.0
-	panel.offset_bottom = 1044.0
+	panel.offset_left = 1230.0
+	panel.offset_top = 566.0
+	panel.offset_right = 1496.0
+	panel.offset_bottom = 724.0
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	var sb := StyleBoxFlat.new()
@@ -245,10 +245,10 @@ static func update_local_score_panel(
 		progress.max_value = float(safe_target)
 		progress.value = clampf(float(score_val), 0.0, float(safe_target))
 	if combo_lbl != null:
-		combo_lbl.text = "Combo: x%.1f" % mult_val
+		combo_lbl.text = TranslationServer.translate("Combo: x%.1f") % mult_val
 		combo_lbl.add_theme_color_override("font_color", ScorePopupFx.combo_color_for_mult(mult_val))
 	if dom_lbl != null:
 		dom_lbl.visible = (dom_streak >= 1)
 		if dom_streak >= 1:
 			var next_bonus: int = ScoreRushBalance.get_domination_bonus_for_streak(dom_streak + 1)
-			dom_lbl.text = "Dom: x%d (next +%d)" % [dom_streak, next_bonus]
+			dom_lbl.text = TranslationServer.translate("Dom: x%d (next +%d)") % [dom_streak, next_bonus]

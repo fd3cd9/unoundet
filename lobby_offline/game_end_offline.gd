@@ -7,21 +7,79 @@ extends Node2D
 var _mode_subtitle: Label = null
 
 func _ready() -> void:
-	Network.pending_game_state.clear()
+	var match_already_started: bool = (
+		Network.last_game_was_online
+		and Network.connected
+		and Network.room_code != ""
+		and Network.active_room_code == Network.room_code
+		and Network.active_match_started
+	)
+	if not match_already_started:
+		Network.pending_game_state.clear()
+		if Network.last_game_was_online:
+			Network.clear_active_match()
+
 	if Network.last_game_was_online:
-		Network.clear_active_match()
 		Network.peers_updated.connect(_on_peers_updated)
+		Network.message_received.connect(_on_message_received)
 
 	_ensure_mode_subtitle()
 	_refresh_results_ui()
-	play_again_btn.text = "Back to Room" if Network.last_game_was_online else "Play Again"
+	_refresh_primary_button()
 
 func _exit_tree() -> void:
 	if Network.peers_updated.is_connected(_on_peers_updated):
 		Network.peers_updated.disconnect(_on_peers_updated)
+	if Network.message_received.is_connected(_on_message_received):
+		Network.message_received.disconnect(_on_message_received)
+
+func _is_live_online_match_ready() -> bool:
+	return (
+		Network.last_game_was_online
+		and Network.connected
+		and Network.room_code != ""
+		and Network.active_room_code == Network.room_code
+		and Network.active_match_started
+	)
+
+func _refresh_primary_button() -> void:
+	if not Network.last_game_was_online:
+		play_again_btn.text = tr("Play Again")
+	elif _is_live_online_match_ready():
+		play_again_btn.text = tr("Join Match!")
+	else:
+		play_again_btn.text = tr("Back to Room")
+
+func _on_message_received(data: Dictionary) -> void:
+	if not Network.last_game_was_online:
+		return
+	var action: String = str(data.get("action", ""))
+	var sender_id: int = int(data.get("sender_id", 0))
+	if Network.host_id != 0 and sender_id != Network.host_id:
+		return
+	if action == "start_game":
+		var payload: Variant = data.get("payload", {})
+		if typeof(payload) == TYPE_DICTIONARY:
+			var p_dict: Dictionary = payload
+			if p_dict.has("settings"):
+				Network.room_settings = RoomSettings.from_dict(p_dict["settings"])
+			if p_dict.has("initial_state") and typeof(p_dict["initial_state"]) == TYPE_DICTIONARY:
+				var init_state: Dictionary = p_dict["initial_state"]
+				if not bool(init_state.get("is_game_over", false)):
+					Network.pending_game_state = init_state
+		Network.set_active_match(Network.room_code, true)
+		_refresh_primary_button()
+		if _mode_subtitle != null:
+			_mode_subtitle.text = tr("New match started! Click Join Match!")
+	elif action == "return_to_lobby":
+		Network.clear_active_match()
+		_refresh_primary_button()
+		if _mode_subtitle != null and Network.room_settings != null:
+			_mode_subtitle.text = Network.room_settings.get_full_mode_badge()
 
 func _on_peers_updated(_peers: Array, _host_id: int) -> void:
 	_refresh_results_ui()
+	_refresh_primary_button()
 
 func _ensure_mode_subtitle() -> void:
 	if _mode_subtitle != null:
@@ -41,12 +99,10 @@ func _refresh_results_ui() -> void:
 	if _mode_subtitle != null and Network.room_settings != null:
 		_mode_subtitle.text = Network.room_settings.get_full_mode_badge()
 
-	for child in results_label.get_children():
-		results_label.remove_child(child)
-		child.queue_free()
+	UiUtils.clear_children(results_label)
 
 	if Network.last_game_results.is_empty():
-		results_label.text = "Match finished!"
+		results_label.text = tr("Match finished!")
 		return
 
 	var is_score_rush: bool = (Network.room_settings != null and Network.room_settings.win_condition == RoomSettings.WIN_SCORE_RUSH)
@@ -71,7 +127,7 @@ func _refresh_results_ui() -> void:
 
 		var name_lbl := Label.new()
 		if is_first_out:
-			var fo_tag: String = "WIN" if rank == 1 else "LOST"
+			var fo_tag: String = tr("WIN") if rank == 1 else tr("LOST")
 			name_lbl.text = "%s   %s%s" % [fo_tag, pname, tag]
 		else:
 			name_lbl.text = "#%d  %s%s" % [rank, pname, tag]
@@ -89,35 +145,22 @@ func _refresh_results_ui() -> void:
 
 		if is_score_rush:
 			var pts_lbl := Label.new()
-			pts_lbl.text = "%d pts" % score_val
+			pts_lbl.text = tr("%d pts") % score_val
 			pts_lbl.add_theme_font_size_override("font_size", 34)
 			pts_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.35) if rank == 1 else Color(0.58, 0.90, 1.0))
 			row.add_child(pts_lbl)
 
 		if Network.last_game_was_online and not bool(r.get("is_bot", false)):
-			var trophy_icon := StatBadgeIcon.new(StatBadgeIcon.BadgeType.TROPHY, Vector2(34, 34))
-			trophy_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			row.add_child(trophy_icon)
-
-			var wins_lbl := Label.new()
-			wins_lbl.text = str(Network.get_player_wins(pid))
-			wins_lbl.add_theme_font_size_override("font_size", 34 if is_score_rush else 36)
-			wins_lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.25))
-			row.add_child(wins_lbl)
-
-			var cross_icon := StatBadgeIcon.new(StatBadgeIcon.BadgeType.LOSS_CROSS, Vector2(30, 30))
-			cross_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			row.add_child(cross_icon)
-
-			var losses_lbl := Label.new()
-			losses_lbl.text = str(Network.get_player_losses(pid))
-			losses_lbl.add_theme_font_size_override("font_size", 34 if is_score_rush else 36)
-			losses_lbl.add_theme_color_override("font_color", Color(0.98, 0.35, 0.35))
-			row.add_child(losses_lbl)
+			var stat_fs: int = 34 if is_score_rush else 36
+			UiUtils.append_wl_badges(row, Network.get_player_wins(pid), Network.get_player_losses(pid), Vector2(34, 34), Vector2(30, 30), stat_fs)
 
 		vbox.add_child(row)
 
 func _on_play_again_pressed() -> void:
+	if _is_live_online_match_ready():
+		Network.last_game_results.clear()
+		get_tree().change_scene_to_file("res://lobby_online/lobby_online.tscn")
+		return
 	Network.pending_game_state.clear()
 	Network.last_game_results.clear()
 	if Network.last_game_was_online:

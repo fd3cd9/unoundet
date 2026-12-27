@@ -1,9 +1,6 @@
 class_name TradeMysteryPreview
 extends VBoxContainer
 
-const COLOR_CYCLE := [1, 2, 3, 4]
-const NUMBER_POOL := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-const SPECIAL_POOL := [10, 11, 12, 13, 14] # Reverse, Block, Wild, +2, +4 (no supercards)
 const SYMBOL_SWAP_SEC := 0.62
 const COLOR_CYCLE_SPEED := 0.42
 
@@ -40,56 +37,10 @@ func _build_preview() -> void:
 	card_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(card_root)
 
-	if CardVisualFactory.tex_border != null:
-		var border_rect := TextureRect.new()
-		border_rect.texture = CardVisualFactory.tex_border
-		border_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		border_rect.stretch_mode = TextureRect.STRETCH_SCALE
-		border_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-		border_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		card_root.add_child(border_rect)
-	else:
-		var border_panel := Panel.new()
-		var bsb := StyleBoxFlat.new()
-		bsb.draw_center = false
-		bsb.border_color = Color(1.0, 1.0, 1.0, 0.35)
-		bsb.set_border_width_all(2)
-		bsb.set_corner_radius_all(8)
-		border_panel.add_theme_stylebox_override("panel", bsb)
-		border_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-		border_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		card_root.add_child(border_panel)
-
-	if CardVisualFactory.tex_fill != null:
-		var fill_rect := TextureRect.new()
-		fill_rect.texture = CardVisualFactory.tex_fill
-		fill_rect.modulate = CardVisualFactory.get_card_color(1)
-		fill_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		fill_rect.stretch_mode = TextureRect.STRETCH_SCALE
-		fill_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-		fill_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		card_root.add_child(fill_rect)
-		_fill_node = fill_rect
-	else:
-		var bg := Panel.new()
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color.WHITE
-		sb.set_corner_radius_all(8)
-		bg.add_theme_stylebox_override("panel", sb)
-		bg.modulate = CardVisualFactory.get_card_color(1)
-		bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		card_root.add_child(bg)
-		_fill_node = bg
+	_fill_node = CardVisualFactory.attach_card_frame(card_root, CardCatalog.get_color(CardCatalog.CLR_RED), false)
 
 	_center_icon = TextureRect.new()
 	_center_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_center_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_center_icon.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_center_icon.offset_left = 8.0
-	_center_icon.offset_top = 10.0
-	_center_icon.offset_right = -8.0
-	_center_icon.offset_bottom = -10.0
 	_center_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_center_icon.visible = false
 	card_root.add_child(_center_icon)
@@ -148,15 +99,16 @@ func _process(delta: float) -> void:
 
 	if _is_purple:
 		if _fill_node != null:
-			_fill_node.modulate = CardVisualFactory.get_card_color(5)
+			_fill_node.modulate = CardCatalog.get_color(CardCatalog.CLR_PURPLE)
 	else:
 		# Smooth uniform color cross-fade across the 4 UNO colors (no spatial gradient)
-		_color_t = fmod(_color_t + delta * COLOR_CYCLE_SPEED, float(COLOR_CYCLE.size()))
-		var idx_a: int = int(floor(_color_t)) % COLOR_CYCLE.size()
-		var idx_b: int = (idx_a + 1) % COLOR_CYCLE.size()
+		var cycle: Array = CardCatalog.TRADE_COLOR_CYCLE
+		_color_t = fmod(_color_t + delta * COLOR_CYCLE_SPEED, float(cycle.size()))
+		var idx_a: int = int(floor(_color_t)) % cycle.size()
+		var idx_b: int = (idx_a + 1) % cycle.size()
 		var frac: float = _color_t - floor(_color_t)
-		var col_a: Color = CardVisualFactory.get_card_color(COLOR_CYCLE[idx_a])
-		var col_b: Color = CardVisualFactory.get_card_color(COLOR_CYCLE[idx_b])
+		var col_a: Color = CardCatalog.get_color(int(cycle[idx_a]))
+		var col_b: Color = CardCatalog.get_color(int(cycle[idx_b]))
 		if _fill_node != null:
 			_fill_node.modulate = col_a.lerp(col_b, frac)
 
@@ -166,7 +118,7 @@ func _process(delta: float) -> void:
 		_pick_next_symbol()
 
 func _pick_next_symbol() -> void:
-	var pool: Array = SPECIAL_POOL if _kind == "special" else NUMBER_POOL
+	var pool: Array = CardCatalog.TRADE_SPECIAL_POOL if _kind == "special" else CardCatalog.TRADE_NUMBER_POOL
 	var chosen_w: int = int(pool[randi() % pool.size()])
 	if pool.size() > 1 and chosen_w == _last_weight:
 		var fallback_idx: int = (pool.find(chosen_w) + 1 + randi() % (pool.size() - 1)) % pool.size()
@@ -177,64 +129,24 @@ func _pick_next_symbol() -> void:
 func _apply_symbol(w: int) -> void:
 	if _center_lbl == null or _center_icon == null:
 		return
-	if w == 10 and CardVisualFactory.tex_icon_reverse != null:
+	var icon_tex: Texture2D = CardVisualFactory.get_weight_icon(w) if w in [CardCatalog.W_REVERSE, CardCatalog.W_BLOCK] else null
+	if icon_tex != null:
 		_center_lbl.visible = false
-		_center_icon.texture = CardVisualFactory.tex_icon_reverse
-		var rsz: Vector2 = CardVisualFactory.tex_icon_reverse.get_size()
-		if rsz.x > 0.0 and rsz.y > rsz.x * 1.15:
-			_center_icon.stretch_mode = TextureRect.STRETCH_SCALE
-			_center_icon.offset_left = 0.0
-			_center_icon.offset_top = 0.0
-			_center_icon.offset_right = 0.0
-			_center_icon.offset_bottom = 0.0
-		else:
-			_center_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			_center_icon.offset_left = 5.0
-			_center_icon.offset_top = 10.0
-			_center_icon.offset_right = -5.0
-			_center_icon.offset_bottom = -10.0
-		_center_icon.visible = true
-		return
-	if w == 11 and CardVisualFactory.tex_icon_block != null:
-		_center_lbl.visible = false
-		_center_icon.texture = CardVisualFactory.tex_icon_block
-		var bsz: Vector2 = CardVisualFactory.tex_icon_block.get_size()
-		if bsz.x > 0.0 and bsz.y > bsz.x * 1.15:
-			_center_icon.stretch_mode = TextureRect.STRETCH_SCALE
-			_center_icon.offset_left = 0.0
-			_center_icon.offset_top = 0.0
-			_center_icon.offset_right = 0.0
-			_center_icon.offset_bottom = 0.0
-		else:
-			_center_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			_center_icon.offset_left = 5.0
-			_center_icon.offset_top = 10.0
-			_center_icon.offset_right = -5.0
-			_center_icon.offset_bottom = -10.0
+		CardVisualFactory.configure_overlay_icon(_center_icon, icon_tex, Vector2(120, 168))
 		_center_icon.visible = true
 		return
 
 	_center_icon.visible = false
 	_center_lbl.visible = true
-	match w:
-		0, 1, 2, 3, 4, 5, 6, 7, 8, 9:
-			_center_lbl.text = str(w)
-			_center_lbl.add_theme_font_size_override("font_size", 36)
-		10:
-			_center_lbl.text = "Rev"
-			_center_lbl.add_theme_font_size_override("font_size", 26)
-		11:
-			_center_lbl.text = "Block"
-			_center_lbl.add_theme_font_size_override("font_size", 24)
-		12:
-			_center_lbl.text = "Wild"
-			_center_lbl.add_theme_font_size_override("font_size", 26)
-		13:
-			_center_lbl.text = "+2"
-			_center_lbl.add_theme_font_size_override("font_size", 34)
-		14:
-			_center_lbl.text = "+4"
-			_center_lbl.add_theme_font_size_override("font_size", 34)
+	_center_lbl.text = CardCatalog.get_weight_short(w)
+	var fsz: int = 36
+	if w == CardCatalog.W_REVERSE or w == CardCatalog.W_WILD:
+		fsz = 26
+	elif w == CardCatalog.W_BLOCK:
+		fsz = 24
+	elif w == CardCatalog.W_PLUS2 or w == CardCatalog.W_PLUS4:
+		fsz = 34
+	_center_lbl.add_theme_font_size_override("font_size", fsz)
 
 static func attach_to_incoming_panel(incoming_panel: PanelContainer) -> TradeMysteryPreview:
 	if incoming_panel == null:

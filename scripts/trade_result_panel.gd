@@ -296,9 +296,7 @@ func sync_state(engine: GameEngine, my_id: int, can_interact: bool) -> void:
 
 func _rebuild_cards(engine: GameEngine, lt: Dictionary, my_id: int, to_id: int, cf_id: String, ct_id: String) -> void:
 	for holder in [_from_holder, _to_holder]:
-		for ch in holder.get_children():
-			holder.remove_child(ch)
-			ch.queue_free()
+		UiUtils.clear_children(holder)
 
 	var c_from: Card = _resolve_card(engine, lt.get("card_from", null), to_id, my_id, cf_id)
 	var c_to: Card = _resolve_card(engine, lt.get("card_to", null), my_id, to_id, ct_id)
