@@ -274,6 +274,12 @@ static func _hand_has_match_for_pile(hand: Array, pile: Dictionary) -> bool:
 
 static func _handle_2v2_ghost_turn(engine: GameEngine, bot_id: int, current: Dictionary) -> void:
 	var hand: Array = current.get("hand", [])
+	# Play any matching purple craft card first
+	if engine.settings != null and engine.settings.enable_super_craft:
+		for c in hand:
+			if c.is_purple_craft() and bool(engine.can_play_card(bot_id, c).get("can", false)):
+				engine.play_card(bot_id, c.id, CardCatalog.CLR_RED, 0, [])
+				return
 	if hand.size() >= Team2v2Rules.GHOST_MAX_HAND:
 		engine.pass_turn(bot_id)
 		return
@@ -288,7 +294,13 @@ static func _handle_2v2_ghost_turn(engine: GameEngine, bot_id: int, current: Dic
 	for i in range(engine.table_cards.size()):
 		var tc: Card = engine.table_cards[i]
 		var s: float = 0.0
-		if tc.weight == CardCatalog.W_PLUS4:
+		if tc.is_purple_craft() and engine.settings != null and engine.settings.enable_super_craft:
+			s = 60.0
+			for pile in engine.team_piles:
+				var top_p: Card = pile.get("current_card", null)
+				if top_p != null and top_p.weight <= 9 and tc.weight == top_p.weight:
+					s = 90.0
+		elif tc.weight == CardCatalog.W_PLUS4:
 			s = 100.0
 		elif tc.weight == CardCatalog.W_WILD:
 			s = 85.0
@@ -357,9 +369,12 @@ static func _maybe_2v2_swap_teammate(engine: GameEngine, bot_id: int, bot_hand: 
 	if mate_p.is_empty():
 		return
 	var top: Card = pile.get("current_card", null)
+	var bot_purple_cnt: int = GameEngine.count_purple_in_hand(engine.find_player(bot_id))
 	var wanted_card: Card = null
 	for mc in mate_p.get("hand", []):
 		if not mc.is_trade_locked and _card_matches_pile_card(mc, top):
+			if mc.is_purple_craft() and bot_purple_cnt >= 3:
+				continue
 			wanted_card = mc
 			break
 	if wanted_card == null:
@@ -367,11 +382,15 @@ static func _maybe_2v2_swap_teammate(engine: GameEngine, bot_id: int, bot_hand: 
 	var give_card: Card = null
 	for my_c in bot_hand:
 		if not my_c.is_trade_locked and not CardCatalog.is_wild_free_play(my_c.weight):
+			if wanted_card.is_purple_craft() and bot_purple_cnt >= 3 and not my_c.is_purple_craft():
+				continue
 			give_card = my_c
 			break
 	if give_card == null:
 		for my_c2 in bot_hand:
 			if not my_c2.is_trade_locked:
+				if wanted_card.is_purple_craft() and bot_purple_cnt >= 3 and not my_c2.is_purple_craft():
+					continue
 				give_card = my_c2
 				break
 	if give_card != null:
@@ -399,12 +418,7 @@ static func make_bot_move(engine: GameEngine, bot_id: int) -> void:
 	if engine.opening_draft_active:
 		return
 
-	# 2v2 Ghost turn
-	if engine.team_2v2_active and engine.is_ghost_player(bot_id):
-		_handle_2v2_ghost_turn(engine, bot_id, current)
-		return
-
-	# 0. Complete pending Supercard craft choice if active
+	# 0. Complete pending Supercard craft choice if active (including Ghost!)
 	if not engine.pending_craft_choice.is_empty():
 		if int(engine.pending_craft_choice.get("player_id", 0)) == bot_id:
 			var options: Array = engine.pending_craft_choice.get("options", [])
@@ -418,6 +432,11 @@ static func make_bot_move(engine: GameEngine, bot_id: int) -> void:
 			elif CardCatalog.W_COLOR_STACK in options:
 				best_w = CardCatalog.W_COLOR_STACK
 			engine.choose_crafted_card(bot_id, best_w)
+		return
+
+	# 2v2 Ghost turn
+	if engine.team_2v2_active and engine.is_ghost_player(bot_id):
+		_handle_2v2_ghost_turn(engine, bot_id, current)
 		return
 
 	var bot_hand: Array = current["hand"]

@@ -108,6 +108,12 @@ func _refresh_results_ui() -> void:
 	var is_score_rush: bool = (Network.room_settings != null and Network.room_settings.is_score_rush())
 	var is_first_out: bool = (Network.room_settings != null and Network.room_settings.is_first_out())
 	var is_team_2v2: bool = (Network.room_settings != null and Network.room_settings.is_team_2v2())
+	var is_team_draw: bool = is_team_2v2 and Network.last_game_results.size() >= 2
+	if is_team_draw:
+		for r_chk in Network.last_game_results:
+			if int(r_chk.get("rank", 0)) != 1:
+				is_team_draw = false
+				break
 
 	results_label.text = ""
 	var vbox := VBoxContainer.new()
@@ -130,7 +136,7 @@ func _refresh_results_ui() -> void:
 		var name_lbl := Label.new()
 		if is_team_2v2:
 			var t_tag: String = ("[%s] " % (tr("Team 1") if team_num == 1 else tr("Team 2"))) if (team_num == 1 or team_num == 2) else ""
-			var w_tag: String = tr("WIN") if rank == 1 else tr("LOST")
+			var w_tag: String = tr("DRAW") if is_team_draw else (tr("WIN") if rank == 1 else tr("LOST"))
 			name_lbl.text = "%s   %s%s%s" % [w_tag, t_tag, pname, tag]
 		elif is_first_out and not is_score_rush:
 			var fo_tag: String = tr("WIN") if rank == 1 else tr("LOST")
@@ -141,7 +147,9 @@ func _refresh_results_ui() -> void:
 		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_lbl.clip_text = true
 		name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		if rank == 1:
+		if is_team_draw:
+			name_lbl.add_theme_color_override("font_color", Color(0.68, 0.88, 1.0))
+		elif rank == 1:
 			name_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.25))
 		elif is_team_2v2 or (is_first_out and not is_score_rush):
 			name_lbl.add_theme_color_override("font_color", Color(0.92, 0.72, 0.72))

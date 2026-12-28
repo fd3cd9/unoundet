@@ -242,7 +242,12 @@ static func choose_crafted_card(engine: GameEngine, player_id: int, super_weight
 	if int(engine.pending_craft_choice.get("player_id", 0)) != player_id:
 		return {"success": false, "reason": "Not your craft choice"}
 	var options: Array = engine.pending_craft_choice.get("options", [])
-	if not (super_weight in options):
+	var is_opt_unlocked: bool = false
+	for opt in options:
+		if int(opt) == super_weight:
+			is_opt_unlocked = true
+			break
+	if not is_opt_unlocked:
 		return {"success": false, "reason": "Craft tier not unlocked"}
 
 	var p: Dictionary = engine.find_player(player_id)

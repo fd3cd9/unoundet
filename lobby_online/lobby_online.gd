@@ -208,6 +208,8 @@ func _return_to_online_menu() -> void:
 func _is_player_allowed_spectate(pid: int) -> bool:
 	if engine == null or not bool(_spectating_players.get(pid, false)):
 		return false
+	if engine.team_2v2_active or engine.team_2v2_collapsed_to_1v1:
+		return false
 	var p: Dictionary = engine.find_player(pid)
 	return (not p.is_empty() and int(p.get("finished_rank", 0)) > 0)
 

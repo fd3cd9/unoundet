@@ -112,6 +112,19 @@ func select_pile(player_id: int, pile_idx: int) -> Dictionary:
 func skip_blocked_pile(player_id: int) -> Dictionary:
 	return Team2v2Rules.skip_blocked_pile(self, player_id)
 
+func is_active_pile_blocked_for_player(player_id: int) -> bool:
+	if not team_2v2_active or team_piles.size() < 2 or is_ghost_player(player_id):
+		return false
+	var p_idx: int = get_effective_pile_idx(player_id)
+	var pile: Dictionary = team_piles[p_idx]
+	if not bool(pile.get("blocked", false)):
+		return false
+	var pen_tgt: int = int(pile.get("penalty_target_id", 0))
+	var pen_type: int = int(pile.get("pending_penalty_type", 0))
+	if pen_type != 0 and pen_tgt == player_id:
+		return false
+	return true
+
 func can_swap_with_teammate(player_id: int) -> bool:
 	return Team2v2Rules.can_swap_with_teammate(self, player_id)
 
@@ -328,8 +341,20 @@ func can_play_card(player_id: int, card: Card) -> Dictionary:
 		return {"can": false, "reason": "Supercard choice pending"}
 	if team_2v2_active:
 		if is_ghost_player(player_id):
-			return {"can": false, "reason": "Ghost cannot play cards"}
+			if not settings.enable_super_craft:
+				return {"can": false, "reason": "Ghost cannot play cards"}
+			if not card.is_purple_craft():
+				return {"can": false, "reason": "Ghost can only craft purple cards"}
+			if taken_from_table_this_turn != null:
+				return {"can": false, "reason": "Already drew a card this turn"}
+			for pile in team_piles:
+				var top_c: Card = pile.get("current_card", null)
+				if top_c != null and top_c.weight >= 0 and top_c.weight <= 9 and card.weight == top_c.weight:
+					return {"can": true, "reason": ""}
+			return {"can": false, "reason": "Purple card must match a table digit (0-9)"}
 		Team2v2Rules.sync_active_pile_view(self)
+		if is_active_pile_blocked_for_player(player_id):
+			return {"can": false, "reason": "Pile is blocked — press Pass to skip"}
 
 	if pending_penalty_type != 0:
 		var allow_escalation: bool = settings == null or settings.enable_penalty_escalation
@@ -376,22 +401,31 @@ func play_card(player_id: int, card_id: String, chosen_color: int = 0, target_pl
 		return {"success": false, "reason": check["reason"]}
 
 	var p: Dictionary = find_player(player_id)
+	var my_team_chk: int = get_player_team(player_id) if team_2v2_active else 0
 	if card.weight == CardCatalog.W_CHANGE_HANDS and p["hand"].size() > 1:
 		var target_chk: Dictionary = find_player(target_player_id)
 		if target_player_id == player_id or target_chk.is_empty() or int(target_chk.get("finished_rank", 0)) > 0:
+			return {"success": false, "reason": "Select a valid opponent"}
+		if team_2v2_active and (is_ghost_player(target_player_id) or (my_team_chk != 0 and int(target_chk.get("team", 0)) == my_team_chk)):
 			return {"success": false, "reason": "Select a valid opponent"}
 
 	var resolved_plus8_target_id: int = target_player_id
 	if card.weight == CardCatalog.W_PLUS8:
 		var eligible_opps: Array = []
 		for op in players:
-			if int(op.get("id", 0)) != player_id and int(op.get("finished_rank", 0)) == 0:
-				eligible_opps.append(op)
+			var opid: int = int(op.get("id", 0))
+			if opid == player_id or int(op.get("finished_rank", 0)) > 0:
+				continue
+			if team_2v2_active and (is_ghost_player(opid) or (my_team_chk != 0 and int(op.get("team", 0)) == my_team_chk)):
+				continue
+			eligible_opps.append(op)
 		if eligible_opps.size() == 1 and resolved_plus8_target_id <= 0:
 			resolved_plus8_target_id = int(eligible_opps[0].get("id", 0))
 		if not eligible_opps.is_empty():
 			var t8_chk: Dictionary = find_player(resolved_plus8_target_id)
 			if resolved_plus8_target_id == player_id or t8_chk.is_empty() or int(t8_chk.get("finished_rank", 0)) > 0:
+				return {"success": false, "reason": "Select a valid opponent"}
+			if team_2v2_active and (is_ghost_player(resolved_plus8_target_id) or (my_team_chk != 0 and int(t8_chk.get("team", 0)) == my_team_chk)):
 				return {"success": false, "reason": "Select a valid opponent"}
 
 	var card_idx: int = -1
@@ -416,7 +450,9 @@ func play_card(player_id: int, card_id: String, chosen_color: int = 0, target_pl
 
 func _play_purple_craft_card(p: Dictionary, player_id: int, card: Card) -> Dictionary:
 	taken_from_table_this_turn = null
-	_apply_forgot_uno_penalty(p, player_id)
+	var is_2v2_ghost: bool = team_2v2_active and is_ghost_player(player_id)
+	if not is_2v2_ghost:
+		_apply_forgot_uno_penalty(p, player_id)
 
 	if not player_craft_stacks.has(player_id):
 		player_craft_stacks[player_id] = []
@@ -434,12 +470,20 @@ func _play_purple_craft_card(p: Dictionary, player_id: int, card: Card) -> Dicti
 		return {"success": true, "finished": true}
 
 	if p["hand"].is_empty():
-		if not is_score_rush():
-			DeckCraftRules.flush_player_craft_to_discard(self, player_id)
-		handle_player_finish(p)
-		if is_game_over:
-			notify_state_changed()
-			return {"success": true, "finished": true, "game_over": true}
+		if team_2v2_active:
+			if not is_2v2_ghost:
+				# Keep player's incomplete (or ready-to-pick) craft slots when entering Ghost state!
+				Team2v2Rules.handle_player_empty_hand(self, p, clampi(team_active_pile_idx, 0, 1))
+			if is_game_over or not team_2v2_active:
+				notify_state_changed()
+				return {"success": true, "finished": true, "game_over": is_game_over}
+		else:
+			if not is_score_rush():
+				DeckCraftRules.flush_player_craft_to_discard(self, player_id)
+			handle_player_finish(p)
+			if is_game_over:
+				notify_state_changed()
+				return {"success": true, "finished": true, "game_over": true}
 
 	var cstack: Array = player_craft_stacks.get(player_id, [])
 	if cstack.size() >= 3:
@@ -494,10 +538,29 @@ func _play_color_stack_card(p: Dictionary, player_id: int, card: Card, chosen_co
 	# Choosing Purple (5) keeps the previous table color unchanged
 	card.clr = prev_clr if stack_clr == CardCatalog.CLR_PURPLE else stack_clr
 	card.played_by = str(p.get("name", ""))
-	current_card = card
 	played_cards.append(card)
 	record_history_card(card)
 	taken_from_table_this_turn = null
+	if team_2v2_active:
+		var cs_pile_idx: int = Team2v2Rules.apply_play_to_active_pile(self, p, card)
+		var cs_pile_lbl: String = "L" if cs_pile_idx == 0 else "R"
+		if stack_clr == CardCatalog.CLR_PURPLE:
+			log_event("%s played Color Stack (Purple, -%d; color stays %s) [%s]" % [p["name"], discarded_cards.size(), CardCatalog.get_color_name(card.clr), cs_pile_lbl])
+		else:
+			log_event("%s played Color Stack (%s, -%d) [%s]" % [p["name"], CardCatalog.get_color_name(stack_clr), discarded_cards.size(), cs_pile_lbl])
+		if p["hand"].is_empty():
+			Team2v2Rules.handle_player_empty_hand(self, p, cs_pile_idx)
+			if is_game_over or not team_2v2_active:
+				notify_state_changed()
+				return {"success": true, "finished": true, "game_over": is_game_over}
+			Team2v2Rules.advance_sub_turn(self)
+			notify_state_changed()
+			return {"success": true, "finished": true}
+		Team2v2Rules.advance_sub_turn(self)
+		notify_state_changed()
+		return {"success": true}
+
+	current_card = card
 	if stack_clr == CardCatalog.CLR_PURPLE:
 		log_event("%s played Color Stack (Purple, -%d; color stays %s)" % [p["name"], discarded_cards.size(), CardCatalog.get_color_name(card.clr)])
 	else:
@@ -554,10 +617,26 @@ func _play_card_drop_card(p: Dictionary, player_id: int, card: Card, discard_ids
 	# Color stays unchanged (no color picker).
 	card.clr = prev_clr
 	card.played_by = str(p.get("name", ""))
-	current_card = card
 	played_cards.append(card)
 	record_history_card(card)
 	taken_from_table_this_turn = null
+	if team_2v2_active:
+		var cd_pile_idx: int = Team2v2Rules.apply_play_to_active_pile(self, p, card)
+		var cd_pile_lbl: String = "L" if cd_pile_idx == 0 else "R"
+		log_event("%s played Card Drop (-%d; color stays %s) [%s]" % [p["name"], discarded_cards.size(), CardCatalog.get_color_name(card.clr), cd_pile_lbl])
+		if p["hand"].is_empty():
+			Team2v2Rules.handle_player_empty_hand(self, p, cd_pile_idx)
+			if is_game_over or not team_2v2_active:
+				notify_state_changed()
+				return {"success": true, "finished": true, "game_over": is_game_over}
+			Team2v2Rules.advance_sub_turn(self)
+			notify_state_changed()
+			return {"success": true, "finished": true}
+		Team2v2Rules.advance_sub_turn(self)
+		notify_state_changed()
+		return {"success": true}
+
+	current_card = card
 	log_event("%s played Card Drop (-%d; color stays %s)" % [p["name"], discarded_cards.size(), CardCatalog.get_color_name(card.clr)])
 
 	var sr_finished: bool = ScoreRushRules.award_score_rush_play(self, player_id, card, "card", discarded_cards.size())
@@ -585,10 +664,33 @@ func _play_card_drop_card(p: Dictionary, player_id: int, card: Card, discard_ids
 func _play_change_hands_card(p: Dictionary, player_id: int, card: Card, target_player_id: int) -> Dictionary:
 	card.clr = current_card.clr if (current_card != null and CardCatalog.is_standard_color(current_card.clr)) else CardCatalog.CLR_RED
 	card.played_by = str(p.get("name", ""))
-	current_card = card
 	played_cards.append(card)
 	record_history_card(card)
 	taken_from_table_this_turn = null
+	if team_2v2_active:
+		var ch_pile_idx: int = Team2v2Rules.apply_play_to_active_pile(self, p, card)
+		var ch_pile_lbl: String = "L" if ch_pile_idx == 0 else "R"
+		if p["hand"].is_empty():
+			log_event("%s played Change Hands (last card!) [%s]" % [p["name"], ch_pile_lbl])
+			Team2v2Rules.handle_player_empty_hand(self, p, ch_pile_idx)
+			if is_game_over or not team_2v2_active:
+				notify_state_changed()
+				return {"success": true, "finished": true, "game_over": is_game_over}
+			Team2v2Rules.advance_sub_turn(self)
+			notify_state_changed()
+			return {"success": true, "finished": true}
+		var ch_target: Dictionary = find_player(target_player_id)
+		var ch_tmp: Array = p["hand"]
+		p["hand"] = ch_target["hand"]
+		ch_target["hand"] = ch_tmp
+		uno_called.erase(player_id)
+		uno_called.erase(target_player_id)
+		log_event("%s swapped hands with %s! [%s]" % [p["name"], ch_target["name"], ch_pile_lbl])
+		Team2v2Rules.advance_sub_turn(self)
+		notify_state_changed()
+		return {"success": true}
+
+	current_card = card
 
 	var sr_finished: bool = ScoreRushRules.award_score_rush_play(self, player_id, card, "card")
 	if is_game_over:
@@ -629,9 +731,20 @@ func _play_standard_or_wild_card(p: Dictionary, player_id: int, card: Card, chos
 	record_history_card(card)
 
 	if team_2v2_active:
-		var exit_pile_idx: int = Team2v2Rules.apply_play_to_active_pile(self, p, card)
+		var exit_pile_idx: int = Team2v2Rules.apply_play_to_active_pile(self, p, card, resolved_plus8_target_id)
 		var pile_label: String = "L" if exit_pile_idx == 0 else "R"
-		log_event("%s played %s [%s]" % [p["name"], card_label(card), pile_label])
+		if card.weight == CardCatalog.W_PLUS8 and resolved_plus8_target_id > 0:
+			var t8_p2: Dictionary = find_player(resolved_plus8_target_id)
+			var t8_name2: String = str(t8_p2.get("name", "")) if not t8_p2.is_empty() else ""
+			var pen_preview2: int = int(team_piles[exit_pile_idx].get("stacked_penalty_count", 8))
+			if t8_name2 != "":
+				log_event("%s played %s -> %s (+%d) [%s]" % [p["name"], card_label(card), t8_name2, pen_preview2, pile_label])
+			else:
+				log_event("%s played %s [%s]" % [p["name"], card_label(card), pile_label])
+		elif card.weight == CardCatalog.W_REVERSE:
+			log_event("%s played %s [%s] (order flipped!)" % [p["name"], card_label(card), pile_label])
+		else:
+			log_event("%s played %s [%s]" % [p["name"], card_label(card), pile_label])
 		taken_from_table_this_turn = null
 		_apply_forgot_uno_penalty(p, player_id)
 		if p["hand"].is_empty():
@@ -733,6 +846,8 @@ func draw_market_card(player_id: int, table_index: int) -> Dictionary:
 		if is_ghost_player(player_id):
 			return Team2v2Rules.ghost_draw_market_card(self, player_id, table_index)
 		Team2v2Rules.sync_active_pile_view(self)
+		if is_active_pile_blocked_for_player(player_id):
+			return {"success": false, "reason": "Pile is blocked — press Pass to skip"}
 
 	if not settings.enable_open_market:
 		if CardCatalog.is_penalty_weight(pending_penalty_type):
@@ -862,6 +977,8 @@ func pass_turn(player_id: int) -> Dictionary:
 		return Team2v2Rules.ghost_pass_turn(self, player_id)
 	if team_2v2_active:
 		Team2v2Rules.sync_active_pile_view(self)
+		if taken_from_table_this_turn == null and is_active_pile_blocked_for_player(player_id):
+			return Team2v2Rules.skip_blocked_pile(self, player_id)
 	if pending_penalty_type != 0:
 		return {"success": false, "reason": "Must resolve penalty before passing"}
 	if not pending_craft_choice.is_empty():
@@ -873,8 +990,12 @@ func pass_turn(player_id: int) -> Dictionary:
 	log_event("%s passed" % cur["name"])
 	taken_from_table_this_turn = null
 	if team_2v2_active:
-		if not (team_active_pile_idx in team_turn_used_piles):
-			team_turn_used_piles.append(team_active_pile_idx)
+		var pass_pidx: int = clampi(team_active_pile_idx, 0, 1)
+		if pass_pidx < team_piles.size():
+			team_piles[pass_pidx]["last_player_id"] = player_id
+			team_piles[pass_pidx]["last_player_name"] = str(cur.get("name", ""))
+		if not (pass_pidx in team_turn_used_piles):
+			team_turn_used_piles.append(pass_pidx)
 		Team2v2Rules.advance_sub_turn(self)
 	else:
 		advance_turn(1)
@@ -929,6 +1050,10 @@ func handle_player_finish(player_dict: Dictionary) -> void:
 
 	if is_score_rush():
 		ScoreRushRules.handle_empty_hand(self, player_dict)
+		return
+
+	if team_2v2_collapsed_to_1v1:
+		Team2v2Rules.finalize_collapsed_1v1(self, pid)
 		return
 
 	if int(pending_craft_choice.get("player_id", 0)) == pid:

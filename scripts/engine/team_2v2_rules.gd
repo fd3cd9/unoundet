@@ -16,6 +16,7 @@ static func make_pile_dict(start_card: Card) -> Dictionary:
 		"stacked_penalty_count": 0,
 		"plus_two_taken": 0,
 		"blocked": false,
+		"blocked_for_team": 0,
 		"card_history": hist
 	}
 
@@ -38,7 +39,7 @@ static func is_ghost(engine: GameEngine, pid: int) -> bool:
 	return engine != null and bool(engine.ghost_players.get(pid, false))
 
 static func get_teammate_id(engine: GameEngine, pid: int) -> int:
-	if engine == null or not engine.team_2v2_active:
+	if engine == null or (not engine.team_2v2_active and not engine.team_2v2_collapsed_to_1v1):
 		return 0
 	var my_team: int = get_player_team(engine, pid)
 	if my_team != 1 and my_team != 2:
@@ -47,7 +48,7 @@ static func get_teammate_id(engine: GameEngine, pid: int) -> int:
 		var tid: int = int(raw_tid)
 		if tid != pid:
 			var tp: Dictionary = engine.find_player(tid)
-			if not tp.is_empty() and int(tp.get("finished_rank", 0)) == 0:
+			if not tp.is_empty() and (int(tp.get("finished_rank", 0)) == 0 or engine.team_2v2_collapsed_to_1v1):
 				return tid
 	return 0
 
@@ -170,7 +171,9 @@ static func begin_team_turn(engine: GameEngine, is_match_start: bool = false) ->
 			and bool(engine.team_piles[1].get("blocked", false))
 		):
 			engine.team_piles[0]["blocked"] = false
+			engine.team_piles[0]["blocked_for_team"] = 0
 			engine.team_piles[1]["blocked"] = false
+			engine.team_piles[1]["blocked_for_team"] = 0
 			engine.log_event("Team %d skipped (double Block!)" % engine.team_turn_team)
 			engine.team_turn_team = 3 - engine.team_turn_team
 			continue
@@ -268,6 +271,9 @@ static func _activate_front_of_queue(engine: GameEngine) -> void:
 				# If player also owes a penalty on that exact pile, penalty resolves first (don't skip penalty!)
 				if not _pile_has_active_penalty_for(engine.team_piles[forced_idx], pid):
 					engine.team_piles[forced_idx]["blocked"] = false
+					engine.team_piles[forced_idx]["blocked_for_team"] = 0
+					engine.team_piles[forced_idx]["last_player_id"] = pid
+					engine.team_piles[forced_idx]["last_player_name"] = str(p.get("name", "Player"))
 					if not (forced_idx in engine.team_turn_used_piles):
 						engine.team_turn_used_piles.append(forced_idx)
 					engine.log_event("%s was skipped (Block)!" % str(p.get("name", "Player")))
@@ -276,10 +282,11 @@ static func _activate_front_of_queue(engine: GameEngine) -> void:
 					continue
 		return
 
-	# Queue exhausted -> end team turn, clear lingering unused Block tokens from this turn!
+	# Queue exhausted -> expire ONLY blocks that were aimed at the team whose turn just ended!
 	for i in range(engine.team_piles.size()):
-		if bool(engine.team_piles[i].get("blocked", false)):
+		if bool(engine.team_piles[i].get("blocked", false)) and int(engine.team_piles[i].get("blocked_for_team", 0)) == engine.team_turn_team:
 			engine.team_piles[i]["blocked"] = false
+			engine.team_piles[i]["blocked_for_team"] = 0
 	engine.team_turn_team = 3 - engine.team_turn_team
 	begin_team_turn(engine, false)
 
@@ -327,6 +334,9 @@ static func skip_blocked_pile(engine: GameEngine, player_id: int) -> Dictionary:
 		return {"success": false, "reason": "Already drew a card"}
 
 	pile["blocked"] = false
+	pile["blocked_for_team"] = 0
+	pile["last_player_id"] = player_id
+	pile["last_player_name"] = str(cur.get("name", "Player"))
 	if not (p_idx in engine.team_turn_used_piles):
 		engine.team_turn_used_piles.append(p_idx)
 	engine.log_event("%s skipped turn (Block)" % str(cur.get("name", "Player")))
@@ -344,7 +354,7 @@ static func can_swap_with_teammate(engine: GameEngine, player_id: int) -> bool:
 	var cur: Dictionary = engine.get_current_player()
 	if cur.is_empty() or int(cur.get("id", 0)) != player_id:
 		return false
-	if engine.taken_from_table_this_turn != null or engine.pending_penalty_type != 0 or not engine.pending_trade.is_empty():
+	if engine.taken_from_table_this_turn != null or engine.pending_penalty_type != 0 or not engine.pending_trade.is_empty() or not engine.pending_craft_choice.is_empty():
 		return false
 	var mate_id: int = get_teammate_id(engine, player_id)
 	if mate_id == 0:
@@ -378,17 +388,28 @@ static func swap_with_teammate(engine: GameEngine, player_id: int, my_card_id: S
 	if my_card.is_trade_locked or mate_card.is_trade_locked:
 		return {"success": false, "reason": "Locked card cannot be swapped"}
 
+	if mate_card.is_purple_craft() and not my_card.is_purple_craft() and DeckCraftRules.count_purple_in_hand(me) >= 3:
+		return {"success": false, "reason": "Max 3 purple craft cards in hand"}
+
 	var mate_is_ghost: bool = is_ghost(engine, mate_id)
 	me["hand"].erase(my_card)
 	mate["hand"].erase(mate_card)
 	me["hand"].append(mate_card)
 
 	if mate_is_ghost:
-		# Given card goes to the bottom of the deck (prevents shrinking deck / depleting +4s!)
 		my_card.is_trade_locked = false
 		my_card.played_by = ""
-		engine.deck.push_front(my_card)
-		engine.log_event("%s swapped a card with Ghost %s" % [str(me.get("name", "Player")), str(mate.get("name", "Ghost"))])
+		if my_card.is_supercard():
+			# Crafted supercards vanish when handed to Ghost instead of entering the main deck
+			engine.log_event("%s swapped a card with Ghost %s (supercard vanished)" % [str(me.get("name", "Player")), str(mate.get("name", "Ghost"))])
+		elif my_card.is_purple_craft():
+			# Purple craft cards return to craft discard, never the main deck
+			engine.craft_discard.append(my_card)
+			engine.log_event("%s swapped a card with Ghost %s" % [str(me.get("name", "Player")), str(mate.get("name", "Ghost"))])
+		else:
+			# Regular card goes to the bottom of the deck (prevents shrinking deck / depleting +4s!)
+			engine.deck.push_front(my_card)
+			engine.log_event("%s swapped a card with Ghost %s" % [str(me.get("name", "Player")), str(mate.get("name", "Ghost"))])
 	else:
 		mate["hand"].append(my_card)
 		engine.log_event("%s swapped a card with teammate %s" % [str(me.get("name", "Player")), str(mate.get("name", "Teammate"))])
@@ -433,7 +454,7 @@ static func ghost_pass_turn(engine: GameEngine, player_id: int) -> Dictionary:
 	engine.notify_state_changed()
 	return {"success": true}
 
-static func apply_play_to_active_pile(engine: GameEngine, p: Dictionary, card: Card) -> int:
+static func apply_play_to_active_pile(engine: GameEngine, p: Dictionary, card: Card, plus8_target_id: int = 0) -> int:
 	var pid: int = int(p.get("id", 0))
 	var p_idx: int = get_effective_pile_idx(engine, pid)
 	var pile: Dictionary = engine.team_piles[p_idx]
@@ -443,6 +464,7 @@ static func apply_play_to_active_pile(engine: GameEngine, p: Dictionary, card: C
 	pile["last_player_id"] = pid
 	pile["last_player_name"] = str(p.get("name", ""))
 	pile["blocked"] = false
+	pile["blocked_for_team"] = 0
 	record_pile_history(pile, card)
 
 	if card.weight == CardCatalog.W_PLUS2:
@@ -457,11 +479,21 @@ static func apply_play_to_active_pile(engine: GameEngine, p: Dictionary, card: C
 		pile["stacked_penalty_count"] = stacked4
 		pile["plus_two_taken"] = 0
 		pile["penalty_target_id"] = prev_last_pid if (prev_last_pid > 0 and prev_last_pid != pid and not is_ghost(engine, prev_last_pid)) else 0
+	elif card.weight == CardCatalog.W_PLUS8:
+		var stacked8: int = (int(pile.get("stacked_penalty_count", 0)) + 8) if (engine.settings.enable_stacking and int(pile.get("pending_penalty_type", 0)) != 0) else 8
+		pile["pending_penalty_type"] = CardCatalog.W_PLUS8
+		pile["stacked_penalty_count"] = stacked8
+		pile["plus_two_taken"] = 0
+		if plus8_target_id > 0 and plus8_target_id != pid and not is_ghost(engine, plus8_target_id):
+			pile["penalty_target_id"] = plus8_target_id
+		else:
+			pile["penalty_target_id"] = prev_last_pid if (prev_last_pid > 0 and prev_last_pid != pid and not is_ghost(engine, prev_last_pid)) else 0
 	else:
 		_clear_pile_penalty(pile)
 
 	if card.weight == CardCatalog.W_BLOCK:
 		pile["blocked"] = true
+		pile["blocked_for_team"] = 3 - get_player_team(engine, pid)
 	elif card.weight == CardCatalog.W_REVERSE:
 		# Flip captain / ghost-first order for both teams (solo 1-player side stays unaffected!)
 		engine.team_captain_idx[1] = 1 - clampi(int(engine.team_captain_idx.get(1, 0)), 0, 1)
@@ -482,6 +514,10 @@ static func save_penalty_progress_to_active_pile(engine: GameEngine) -> void:
 	pile["stacked_penalty_count"] = engine.stacked_penalty_count
 	pile["plus_two_taken"] = engine.plus_two_taken_this_penalty
 	if engine.pending_penalty_type == 0:
+		var cur: Dictionary = engine.get_current_player()
+		if not cur.is_empty():
+			pile["last_player_id"] = int(cur.get("id", 0))
+			pile["last_player_name"] = str(cur.get("name", ""))
 		pile["penalty_target_id"] = 0
 		if not (p_idx in engine.team_turn_used_piles):
 			engine.team_turn_used_piles.append(p_idx)
@@ -553,6 +589,8 @@ static func _collapse_to_1v1(engine: GameEngine, exiting_pid: int, exiting_team:
 	# Mark exiting player (#1) and opponent's ghost (#2) as finished so only the two alive players play 1v1
 	var exit_p: Dictionary = engine.find_player(exiting_pid)
 	if not exit_p.is_empty():
+		DeckCraftRules.flush_player_craft_to_discard(engine, exiting_pid)
+		DeckCraftRules.flush_player_purple_hand_to_discard(engine, exit_p)
 		exit_p["finished_rank"] = 1
 		if not (exiting_pid in engine.finished_players):
 			engine.finished_players.append(exiting_pid)
@@ -561,6 +599,8 @@ static func _collapse_to_1v1(engine: GameEngine, exiting_pid: int, exiting_team:
 		if is_ghost(engine, oid):
 			var gp: Dictionary = engine.find_player(oid)
 			if not gp.is_empty():
+				DeckCraftRules.flush_player_craft_to_discard(engine, oid)
+				DeckCraftRules.flush_player_purple_hand_to_discard(engine, gp)
 				gp["finished_rank"] = 2
 				gp["hand"].clear()
 				engine.ghost_players.erase(oid)
@@ -605,6 +645,43 @@ static func finish_team_victory(engine: GameEngine, winning_team: int) -> void:
 	engine.log_event("Team %d wins!" % winning_team)
 	engine.is_game_over = true
 	engine.emit_game_over()
+
+static func finalize_collapsed_1v1(engine: GameEngine, showdown_winner_pid: int) -> void:
+	# Finish order rule:
+	# 1st exited (finished_players[0] = exiting player of 2-alive team during collapse)
+	# Wait: opponent's Ghost finished BEFORE exiting player in actual play order!
+	# So true order is: Ghost (1st), Exiting player (2nd), Showdown winner (3rd), Showdown loser (4th).
+	# Therefore:
+	# - If showdown winner shares team with Ghost (1, 3 vs 2, 4) -> Ghost's team WINS!
+	# - If showdown winner shares team with Exiting player (1, 4 vs 2, 3) -> DRAW!
+	var first_team: int = 0
+	for raw_pid in engine.finished_players:
+		var fp: Dictionary = engine.find_player(int(raw_pid))
+		if not fp.is_empty():
+			# In _collapse_to_1v1 we stored exiting player as rank 1 and ghost as rank 2,
+			# so true #1 (who emptied hand first in the whole match) has finished_rank == 2!
+			if int(fp.get("finished_rank", 0)) == 2:
+				first_team = int(fp.get("team", 0))
+				break
+	var winner_team: int = get_player_team(engine, showdown_winner_pid)
+	if first_team == 0:
+		first_team = winner_team
+	if winner_team == first_team:
+		finish_team_victory(engine, first_team)
+	else:
+		# 1-4 vs 2-3 -> Draw!
+		engine.finished_players.clear()
+		engine.ghost_players.clear()
+		for tid in [1, 2]:
+			for raw_pid in engine.team_rosters.get(tid, []):
+				var pid: int = int(raw_pid)
+				var p: Dictionary = engine.find_player(pid)
+				if not p.is_empty():
+					p["finished_rank"] = 1
+					engine.finished_players.append(pid)
+		engine.log_event("Draw! Teams tied.")
+		engine.is_game_over = true
+		engine.emit_game_over()
 
 static func check_active_match_winner(engine: GameEngine) -> void:
 	if engine.is_game_over or not engine.team_2v2_active:

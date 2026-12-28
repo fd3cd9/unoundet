@@ -180,8 +180,6 @@ func _init() -> void:
 
 func set_mode(new_mode: String) -> void:
 	game_mode = new_mode if MODE_DEFS.has(new_mode) else MODE_UNDETE
-	if game_mode == MODE_SUPER_CRAFT and team_mode == TEAM_2V2:
-		team_mode = TEAM_FFA
 	# Reset all rules to OFF, then activate locked base rules and mode defaults.
 	for rule_key in RULE_DEFS.keys():
 		set_rule_value(str(rule_key), false)
@@ -198,8 +196,6 @@ func set_team_mode(new_team_mode: String) -> void:
 	team_mode = TEAM_2V2 if new_team_mode == TEAM_2V2 else TEAM_FFA
 	if team_mode == TEAM_2V2:
 		win_goal = GOAL_EMPTY_HAND
-		if game_mode == MODE_SUPER_CRAFT:
-			set_mode(MODE_UNDETE)
 		_sync_legacy_win_condition()
 
 func is_score_rush() -> bool:
@@ -254,9 +250,6 @@ func enforce_mode_constraints() -> void:
 		team_mode = TEAM_FFA
 	if team_mode == TEAM_2V2:
 		win_goal = GOAL_EMPTY_HAND
-		if game_mode == MODE_SUPER_CRAFT:
-			game_mode = MODE_UNDETE
-		enable_super_craft = false
 	if win_goal != GOAL_SCORE and win_goal != GOAL_EMPTY_HAND:
 		win_goal = GOAL_EMPTY_HAND
 	if not (match_format in END_STYLE_ORDER):

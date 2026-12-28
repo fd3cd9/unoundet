@@ -141,6 +141,15 @@ func record_match_results(results: Array) -> void:
 
 	var first_id: int = int(entries[0]["id"])
 	var last_id: int = int(entries[entries.size() - 1]["id"])
+	var all_same_rank: bool = (entries.size() >= 2)
+	var first_rank: int = int(entries[0]["rank"])
+	for e_chk in entries:
+		if int(e_chk["rank"]) != first_rank:
+			all_same_rank = false
+			break
+	if all_same_rank:
+		return
+
 	for e in entries:
 		var pid: int = int(e["id"])
 		var rank_val: int = int(e["rank"])

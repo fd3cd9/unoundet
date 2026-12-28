@@ -274,15 +274,9 @@ func _rebuild_dynamic_sections() -> void:
 			continue
 		var m_name: String = tr(str(RoomSettings.MODE_DEFS[mode_id].get("name", mode_id)))
 		var is_sel: bool = (mode_id == cur_mode)
-		var mode_blocked: bool = (is_2v2 and mode_id == RoomSettings.MODE_SUPER_CRAFT)
 		btn.text = ("* " + m_name) if is_sel else m_name
 		_style_selector_button(btn, is_sel, _sb_mode_active, _sb_mode_inactive, Color(1.0, 0.92, 0.35))
-		if mode_blocked:
-			btn.disabled = true
-			btn.mouse_default_cursor_shape = Control.CURSOR_ARROW
-			btn.modulate = Color(0.55, 0.58, 0.65, 0.55)
-		else:
-			btn.modulate = Color.WHITE
+		btn.modulate = Color.WHITE
 
 	var summary_txt: String = tr(str(mode_def.get("summary", "")))
 	if not _editable and _read_only_hint != "":
@@ -450,8 +444,6 @@ func _rebuild_dynamic_sections() -> void:
 
 func _on_mode_button_pressed(mode_id: String) -> void:
 	if _syncing_ui or not _editable:
-		return
-	if _settings.is_team_2v2() and mode_id == RoomSettings.MODE_SUPER_CRAFT:
 		return
 	if _settings.game_mode == mode_id:
 		return

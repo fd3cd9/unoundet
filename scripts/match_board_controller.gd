@@ -66,6 +66,9 @@ var _team_2v2_ui: Team2v2BoardUi = null
 var _team_swap_mode: bool = false
 var _swap_selected_my_cid: String = ""
 var _swap_selected_mate_cid: String = ""
+var _center_penalty_refs: Dictionary = {}
+var _penalty_pulse_tween: Tween = null
+var _penalty_pulse_active: bool = false
 
 func _init_match_board() -> void:
 	$ColorPicker/RedButton.pressed.connect(func(): _on_color_chosen(CardCatalog.CLR_RED))
@@ -158,6 +161,9 @@ func _init_match_board() -> void:
 
 	_score_leaderboard_refs = TableHudBadges.create_score_leaderboard_panel()
 	add_child(_score_leaderboard_refs["panel"])
+
+	_center_penalty_refs = TableHudBadges.create_center_penalty_badge(Rect2(Vector2(807.0, 257.0), Vector2(300.0, 420.0)))
+	add_child(_center_penalty_refs["panel"])
 
 	_trade_result_panel = TradeResultPanel.new(hand_scroll)
 	_trade_result_panel.return_trade_pressed.connect(_on_return_trade_pressed)
@@ -266,9 +272,11 @@ func _refresh_ui() -> void:
 	var my_turn: bool = (not draft_active and not cur.is_empty() and int(cur["id"]) == my_id and not engine.is_game_over and can_network_act)
 	var me: Dictionary = engine.find_player(my_id)
 	var is_2v2: bool = engine.team_2v2_active
+	var is_team_match: bool = engine.team_2v2_active or engine.team_2v2_collapsed_to_1v1
 	var is_local_ghost: bool = is_2v2 and engine.is_ghost_player(my_id)
+	var is_blocked_active_pile: bool = is_2v2 and my_turn and (not is_local_ghost) and engine.is_active_pile_blocked_for_player(my_id) and engine.taken_from_table_this_turn == null and engine.pending_trade.is_empty() and engine.pending_craft_choice.is_empty()
 	if Network != null:
-		Network.local_is_team_2v2 = is_2v2
+		Network.local_is_team_2v2 = is_team_match
 	if not (is_2v2 and my_turn and engine.can_swap_with_teammate(my_id)):
 		_team_swap_mode = false
 		_swap_selected_my_cid = ""
@@ -355,8 +363,14 @@ func _refresh_ui() -> void:
 	if _system_log_panel != null:
 		_system_log_panel.update_events(engine.event_log)
 
-	var can_spectate: bool = (not me.is_empty() and int(me.get("finished_rank", 0)) > 0 and not engine.is_game_over)
-	_sync_spectator_chat_flag(can_spectate)
+	var watching_collapsed_mate: bool = engine.team_2v2_collapsed_to_1v1 and (not me.is_empty() and int(me.get("finished_rank", 0)) > 0 and not engine.is_game_over)
+	var collapsed_mate_id: int = engine.get_teammate_id(my_id) if watching_collapsed_mate else 0
+	var collapsed_mate: Dictionary = engine.find_player(collapsed_mate_id) if collapsed_mate_id > 0 else {}
+	if watching_collapsed_mate and not collapsed_mate.is_empty() and _should_show_status_from_engine():
+		status_label.text = tr("Watching teammate: %s") % str(collapsed_mate.get("name", ""))
+
+	var can_spectate: bool = (not is_team_match) and (not me.is_empty() and int(me.get("finished_rank", 0)) > 0 and not engine.is_game_over)
+	_sync_spectator_chat_flag(can_spectate or watching_collapsed_mate)
 	if not can_spectate:
 		_is_spectating = false
 		_spectate_target_id = 0
@@ -384,8 +398,13 @@ func _refresh_ui() -> void:
 	var show_tokens: bool = (engine.settings != null and engine.settings.enable_blind_trade)
 	var is_sr: bool = engine.is_score_rush()
 	var sr_target: int = engine.settings.score_rush_target if engine.settings != null else 500
+	var my_team_id: int = engine.get_player_team(my_id) if is_team_match else 0
 	for p in ordered_opps:
 		var pid: int = int(p["id"])
+		var p_is_mate: bool = is_team_match and my_team_id != 0 and engine.get_player_team(pid) == my_team_id
+		# Hide teammate from top bar when their hand/status is already shown directly above our hand (or we are watching them in collapsed 1v1)
+		if p_is_mate and (is_2v2 or watching_collapsed_mate or engine.team_2v2_collapsed_to_1v1):
+			continue
 		var is_turn: bool = (active_draft_pid == pid) if draft_active else (not cur.is_empty() and int(cur["id"]) == pid)
 		var is_off: bool = _is_peer_offline(pid)
 		var cs: Array = engine.player_craft_stacks.get(pid, []) if show_craft_info else []
@@ -402,9 +421,8 @@ func _refresh_ui() -> void:
 			}
 		var is_watched: bool = (_is_spectating and pid == _spectate_target_id)
 		var p_is_ghost: bool = is_2v2 and engine.is_ghost_player(pid)
-		var p_is_mate: bool = is_2v2 and my_id > 0 and engine.get_player_team(pid) == engine.get_player_team(my_id) and engine.get_player_team(my_id) != 0
 		var team_badge_str: String = ""
-		if is_2v2:
+		if is_team_match:
 			if p_is_ghost:
 				team_badge_str = tr("[GHOST]")
 			elif p_is_mate:
@@ -468,8 +486,15 @@ func _refresh_ui() -> void:
 			tw.parallel().tween_property(cc, "rotation", randf_range(-0.03, 0.03), 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 			tw.parallel().tween_property(cc, "modulate", Color(1.0, 1.0, 1.0, 1.0), 0.2)
 
+	var show_center_pen: bool = (not is_2v2) and (not draft_active) and (not engine.is_game_over) and engine.pending_penalty_type != 0 and engine.stacked_penalty_count > 0
+	var center_pen_for_me: bool = show_center_pen and (cur_pid == my_id)
+	TableHudBadges.update_center_penalty_badge(_center_penalty_refs, show_center_pen, engine.stacked_penalty_count, center_pen_for_me)
+	_update_penalty_badge_pulse(center_pen_for_me)
+
 	if _team_2v2_ui != null:
-		_team_2v2_ui.sync_state(engine, my_id, my_turn, _team_swap_mode, _swap_selected_my_cid, _swap_selected_mate_cid)
+		var mate_id_ui: int = engine.get_teammate_id(my_id) if is_2v2 else 0
+		var mate_off: bool = _is_peer_offline(mate_id_ui) if mate_id_ui > 0 else false
+		_team_2v2_ui.sync_state(engine, my_id, my_turn, _team_swap_mode, _swap_selected_my_cid, _swap_selected_mate_cid, mate_off)
 
 	# Compact History (dual L/R lanes in 2v2 mode)
 	if _history_drawer != null:
@@ -515,6 +540,8 @@ func _refresh_ui() -> void:
 				can_take_slot = not block_purple_take
 			elif is_local_ghost:
 				can_take_slot = my_turn and (not ghost_full) and engine.pending_trade.is_empty()
+			elif is_blocked_active_pile:
+				can_take_slot = false
 			else:
 				can_take_slot = (not block_purple_take) and my_turn and engine.pending_trade.is_empty() and engine.pending_craft_choice.is_empty() and (engine.taken_from_table_this_turn == null or engine.pending_penalty_type != 0)
 			var is_draft_market_sel: bool = is_my_draft_turn and i == _draft_selected_market_idx
@@ -540,14 +567,15 @@ func _refresh_ui() -> void:
 		deck_btn.add_theme_font_size_override("font_size", 26)
 		deck_btn.text = tr("Draw\nDeck")
 		var ghost_full_deck: bool = is_local_ghost and (not me.is_empty()) and me.get("hand", []).size() >= Team2v2Rules.GHOST_MAX_HAND
-		deck_btn.disabled = not (my_turn and (not ghost_full_deck) and engine.pending_trade.is_empty() and engine.pending_craft_choice.is_empty() and (engine.taken_from_table_this_turn == null or engine.pending_penalty_type != 0))
+		deck_btn.disabled = not (my_turn and (not is_blocked_active_pile) and (not ghost_full_deck) and engine.pending_trade.is_empty() and engine.pending_craft_choice.is_empty() and (engine.taken_from_table_this_turn == null or engine.pending_penalty_type != 0))
 		deck_btn.set_meta("skip_ui_click", true)
 		deck_btn.pressed.connect(_on_market_clicked.bind(0))
 		table_container.add_child(deck_btn)
 
-	# Hand (or watched player's hand while spectating)
-	var watched_player: Dictionary = engine.find_player(_spectate_target_id) if (_is_spectating and _spectate_target_id > 0) else {}
-	var display_hand: Array = watched_player.get("hand", []) if (_is_spectating and not watched_player.is_empty()) else (me["hand"] if not me.is_empty() else [])
+	# Hand (or watched player's hand while spectating / teammate's hand in collapsed 1v1)
+	var hand_is_readonly: bool = _is_spectating or watching_collapsed_mate
+	var watched_player: Dictionary = collapsed_mate if (watching_collapsed_mate and not collapsed_mate.is_empty()) else (engine.find_player(_spectate_target_id) if (_is_spectating and _spectate_target_id > 0) else {})
+	var display_hand: Array = watched_player.get("hand", []) if (hand_is_readonly and not watched_player.is_empty()) else (me["hand"] if not me.is_empty() else [])
 	var hand_anim_ctx: Dictionary = {}
 	if _hand_animator != null:
 		hand_anim_ctx = _hand_animator.capture_before_rebuild(display_hand)
@@ -559,7 +587,7 @@ func _refresh_ui() -> void:
 		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		UiUtils.apply_empty_button_style(btn, _empty_btn_sb)
 		var can_play: bool = false
-		if not _is_spectating:
+		if not hand_is_readonly:
 			if is_my_draft_turn:
 				var blocked_by_purple_cap: bool = sel_market_is_purple and my_purple_count >= 3 and not c.is_purple_craft()
 				can_play = (not c.is_trade_locked) and (not blocked_by_purple_cap)
@@ -567,7 +595,7 @@ func _refresh_ui() -> void:
 				can_play = (not c.is_trade_locked)
 			else:
 				can_play = (can_network_act and bool(engine.can_play_card(my_id, c).get("can", false)))
-		var is_draft_hand_sel: bool = (not _is_spectating) and ((is_my_draft_turn and c.id == _draft_selected_hand_card_id) or (_team_swap_mode and c.id == _swap_selected_my_cid))
+		var is_draft_hand_sel: bool = (not hand_is_readonly) and ((is_my_draft_turn and c.id == _draft_selected_hand_card_id) or (_team_swap_mode and c.id == _swap_selected_my_cid))
 		var card_vis := CardVisualFactory.create_interactive_card(c, Vector2(180, 252), 38, btn, 1.08 if can_play else 1.04, true)
 		card_vis.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		card_vis.size = Vector2(180, 252)
@@ -576,7 +604,7 @@ func _refresh_ui() -> void:
 		if is_draft_hand_sel:
 			_attach_draft_selection_ring(btn, Vector2(180, 252))
 		btn.disabled = not can_play
-		if _is_spectating:
+		if hand_is_readonly:
 			btn.modulate = Color(1, 1, 1, 1)
 		else:
 			btn.modulate = Color(1.14, 1.14, 1.14, 1.0) if is_draft_hand_sel else (Color(1, 1, 1, 1) if can_play else Color(0.65, 0.65, 0.65, 0.9))
@@ -591,10 +619,11 @@ func _refresh_ui() -> void:
 		_spectator_bar.sync_state(can_spectate, _is_spectating, watch_name, display_hand.size(), active_spectate_opps.size())
 
 	# Action buttons
-	pass_button.visible = (not draft_active) and my_turn and (is_local_ghost or (engine.taken_from_table_this_turn != null and engine.pending_penalty_type == 0 and engine.pending_craft_choice.is_empty()))
+	pass_button.visible = (not draft_active) and my_turn and (is_local_ghost or is_blocked_active_pile or (engine.taken_from_table_this_turn != null and engine.pending_penalty_type == 0 and engine.pending_craft_choice.is_empty()))
+	pass_button.text = tr("Pass (Block)") if is_blocked_active_pile else tr("Pass")
 	var show_uno: bool = (not draft_active) and (not is_local_ghost) and (not me.is_empty() and int(me["finished_rank"]) == 0 and me["hand"].size() == 2 and my_turn and engine.pending_craft_choice.is_empty() and not engine.uno_called.get(my_id, false))
 	uno_button.visible = show_uno
-	trade_button.visible = (not draft_active) and (not is_local_ghost) and my_turn and engine.taken_from_table_this_turn == null and engine.pending_penalty_type == 0 and engine.pending_trade.is_empty() and engine.can_offer_any_trade(my_id)
+	trade_button.visible = (not draft_active) and (not is_local_ghost) and (not is_blocked_active_pile) and my_turn and engine.taken_from_table_this_turn == null and engine.pending_penalty_type == 0 and engine.pending_trade.is_empty() and engine.can_offer_any_trade(my_id)
 
 	if draft_active or not my_turn or not engine.pending_craft_choice.is_empty():
 		if _color_picker_ui != null:
@@ -783,9 +812,17 @@ func _get_active_opponents(my_id: int) -> Array:
 	var res: Array = []
 	if engine == null:
 		return res
+	var my_team: int = engine.get_player_team(my_id) if engine.team_2v2_active else 0
 	for p in engine.players:
-		if int(p.get("id", 0)) != my_id and int(p.get("finished_rank", 0)) == 0:
-			res.append(p)
+		var pid: int = int(p.get("id", 0))
+		if pid == my_id or int(p.get("finished_rank", 0)) > 0:
+			continue
+		if engine.team_2v2_active:
+			if engine.is_ghost_player(pid):
+				continue
+			if my_team != 0 and int(p.get("team", 0)) == my_team:
+				continue
+		res.append(p)
 	return res
 
 func _on_change_hands_confirmed(card_id: String, target_id: int) -> void:
@@ -901,6 +938,29 @@ func _update_turn_pulse(is_my_turn: bool) -> void:
 				_turn_pulse_tween = null
 			turn_panel.scale = Vector2.ONE
 			turn_panel.modulate = Color.WHITE
+
+func _update_penalty_badge_pulse(active: bool) -> void:
+	var badge: PanelContainer = _center_penalty_refs.get("panel")
+	if badge == null:
+		return
+	badge.pivot_offset = badge.size * 0.5
+	if active:
+		if _penalty_pulse_active:
+			return
+		_penalty_pulse_active = true
+		if _penalty_pulse_tween != null:
+			_penalty_pulse_tween.kill()
+		badge.scale = Vector2.ONE
+		_penalty_pulse_tween = create_tween().set_loops()
+		_penalty_pulse_tween.tween_property(badge, "scale", Vector2(1.12, 1.12), 0.42).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		_penalty_pulse_tween.tween_property(badge, "scale", Vector2.ONE, 0.42).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	else:
+		if _penalty_pulse_active or _penalty_pulse_tween != null:
+			_penalty_pulse_active = false
+			if _penalty_pulse_tween != null:
+				_penalty_pulse_tween.kill()
+				_penalty_pulse_tween = null
+			badge.scale = Vector2.ONE
 
 func _build_trade_card_button(c: Card, is_incoming: bool) -> Button:
 	var cbtn := Button.new()

@@ -283,3 +283,7 @@ keys,en,ru
 "Join Team 2","Join Team 2","В команду 2"
 "Unassigned","Unassigned","Без команды"
 "Assign all players to teams to start (min 1 per team).","Assign all players to teams to start (min 1 per team).","Распределите всех игроков по командам (мин. 1 в команде)."
+"DRAW","DRAW","НИЧЬЯ"
+"Pass (Block)","Pass (Block)","Пас (Блок)"
+"Watching teammate: %s","Watching teammate: %s","Наблюдение за тиммейтом: %s"
+"Draw! Teams tied.","Draw! Teams tied.","Ничья! Команды сыграли вничью."

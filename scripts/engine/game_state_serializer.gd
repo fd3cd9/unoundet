@@ -70,6 +70,7 @@ static func _serialize_team_piles(piles: Array) -> Array:
 			"stacked_penalty_count": int(pile.get("stacked_penalty_count", 0)),
 			"plus_two_taken": int(pile.get("plus_two_taken", 0)),
 			"blocked": bool(pile.get("blocked", false)),
+			"blocked_for_team": int(pile.get("blocked_for_team", 0)),
 			"card_history": hist_out
 		})
 	return out
@@ -91,18 +92,20 @@ static func _deserialize_team_piles(raw_piles: Variant) -> Array:
 			"stacked_penalty_count": int(rp.get("stacked_penalty_count", 0)),
 			"plus_two_taken": int(rp.get("plus_two_taken", 0)),
 			"blocked": bool(rp.get("blocked", false)),
+			"blocked_for_team": int(rp.get("blocked_for_team", 0)),
 			"card_history": _dicts_to_cards(rp.get("card_history", []))
 		})
 	return out
 
 static func _build_state_dict(engine: GameEngine, target_player_id: int, full_host_state: bool, reveal_all_hands: bool = false) -> Dictionary:
-	var target_team: int = engine.get_player_team(target_player_id) if (engine.team_2v2_active and target_player_id > 0) else 0
+	var is_team_game: bool = engine.team_2v2_active or engine.team_2v2_collapsed_to_1v1
+	var target_team: int = engine.get_player_team(target_player_id) if (is_team_game and target_player_id > 0) else 0
 	var players_data: Array = []
 	for p in engine.players:
 		var pid: int = int(p["id"])
 		var p_team: int = int(p.get("team", 0))
 		var hand_data: Array = []
-		var is_teammate: bool = (engine.team_2v2_active and target_team != 0 and p_team == target_team)
+		var is_teammate: bool = (is_team_game and target_team != 0 and p_team == target_team)
 		if full_host_state or reveal_all_hands or pid == target_player_id or is_teammate:
 			hand_data = _cards_to_dicts(p["hand"])
 		else:

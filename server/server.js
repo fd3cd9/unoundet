@@ -184,6 +184,11 @@ function recordMatchResults(room, results) {
 
     const firstId = entries[0].pid;
     const lastId = entries[entries.length - 1].pid;
+    const allSameRank = entries.length >= 2 && entries.every((e) => e.rank === entries[0].rank);
+    if (allSameRank) {
+        room.matchStatsRecorded = true;
+        return false;
+    }
     let maxRank = 0;
     for (const e of entries) {
         if (e.rank > maxRank) maxRank = e.rank;

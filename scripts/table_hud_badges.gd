@@ -436,3 +436,71 @@ static func update_score_leaderboard(
 
 		rows_box.add_child(row_panel)
 
+static func create_center_penalty_badge(anchor_rect: Rect2) -> Dictionary:
+	var badge := PanelContainer.new()
+	badge.visible = false
+	badge.z_index = 2
+	var sz := Vector2(68.0, 68.0)
+	badge.position = Vector2(anchor_rect.end.x - 44.0, anchor_rect.position.y - 22.0)
+	badge.custom_minimum_size = sz
+	badge.size = sz
+	badge.pivot_offset = sz * 0.5
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.96, 0.80, 0.08, 0.98)
+	sb.border_color = Color(1.0, 0.96, 0.65, 1.0)
+	sb.set_border_width_all(4)
+	sb.set_corner_radius_all(34)
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.55)
+	sb.shadow_size = 8
+	badge.add_theme_stylebox_override("panel", sb)
+
+	var lbl := Label.new()
+	lbl.text = ""
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	lbl.add_theme_font_size_override("font_size", 26)
+	lbl.add_theme_color_override("font_color", Color(0.10, 0.07, 0.02, 1.0))
+	lbl.add_theme_color_override("font_outline_color", Color(1.0, 0.98, 0.85, 0.65))
+	lbl.add_theme_constant_override("outline_size", 2)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.add_child(lbl)
+
+	return { "panel": badge, "style": sb, "label": lbl }
+
+static func update_center_penalty_badge(refs: Dictionary, visible_flag: bool, penalty_count: int, is_for_me: bool) -> void:
+	if refs.is_empty():
+		return
+	var badge: PanelContainer = refs.get("panel")
+	var sb: StyleBoxFlat = refs.get("style")
+	var lbl: Label = refs.get("label")
+	if badge == null or sb == null or lbl == null:
+		return
+	if not visible_flag or penalty_count <= 0:
+		badge.visible = false
+		badge.scale = Vector2.ONE
+		return
+	var txt: String = "+%d" % penalty_count
+	lbl.text = txt
+	lbl.add_theme_font_size_override("font_size", 26 if txt.length() <= 2 else (21 if txt.length() == 3 else 17))
+	if is_for_me:
+		sb.bg_color = Color(0.96, 0.80, 0.08, 0.98)
+		sb.border_color = Color(1.0, 0.96, 0.65, 1.0)
+		sb.set_border_width_all(4)
+		lbl.add_theme_color_override("font_color", Color(0.10, 0.07, 0.02, 1.0))
+		lbl.add_theme_color_override("font_outline_color", Color(1.0, 0.98, 0.85, 0.65))
+		lbl.add_theme_constant_override("outline_size", 2)
+	else:
+		sb.bg_color = Color(0.90, 0.44, 0.06, 0.98)
+		sb.border_color = Color(1.0, 0.88, 0.60, 1.0)
+		sb.set_border_width_all(3)
+		lbl.add_theme_color_override("font_color", Color.WHITE)
+		lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.72))
+		lbl.add_theme_constant_override("outline_size", 4)
+		badge.scale = Vector2.ONE
+	badge.visible = true
+
+
