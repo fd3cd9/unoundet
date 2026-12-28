@@ -80,7 +80,7 @@ func _build_ui() -> void:
 	vbox.add_child(header)
 
 	var title := Label.new()
-	title.text = "Card Preview Gallery (Dev)"
+	title.text = tr("Card Preview Gallery (Dev)")
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_theme_font_size_override("font_size", 32)
 	title.add_theme_color_override("font_color", Color(0.95, 0.97, 1.0))
@@ -96,7 +96,7 @@ func _build_ui() -> void:
 	header.add_child(_tilt_btn)
 
 	var close_btn := Button.new()
-	close_btn.text = "Close"
+	close_btn.text = tr("Close")
 	close_btn.custom_minimum_size = Vector2(126, 48)
 	close_btn.focus_mode = Control.FOCUS_NONE
 	close_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -123,7 +123,7 @@ func _build_ui() -> void:
 	left_col.add_child(left_top)
 
 	var left_lbl := Label.new()
-	left_lbl.text = "Colored Cards:"
+	left_lbl.text = tr("Colored Cards:")
 	left_lbl.add_theme_font_size_override("font_size", 24)
 	left_lbl.add_theme_color_override("font_color", Color(0.86, 0.91, 0.98))
 	left_top.add_child(left_lbl)
@@ -134,7 +134,7 @@ func _build_ui() -> void:
 
 	for clr_id in CardCatalog.ALL_PLAYABLE_COLORS:
 		var cbtn := Button.new()
-		cbtn.text = CardCatalog.get_color_name(clr_id)
+		cbtn.text = tr(CardCatalog.get_color_name(clr_id))
 		cbtn.custom_minimum_size = Vector2(118, 44)
 		cbtn.focus_mode = Control.FOCUS_NONE
 		cbtn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -172,7 +172,7 @@ func _build_ui() -> void:
 	body.add_child(right_col)
 
 	var wild_lbl := Label.new()
-	wild_lbl.text = "Wild & Super Cards"
+	wild_lbl.text = tr("Wild & Super Cards")
 	wild_lbl.add_theme_font_size_override("font_size", 24)
 	wild_lbl.add_theme_color_override("font_color", Color(0.86, 0.91, 0.98))
 	right_col.add_child(wild_lbl)
@@ -210,7 +210,7 @@ func _build_ui() -> void:
 		))
 
 	var pal_lbl := Label.new()
-	pal_lbl.text = "Supercard Gradient Palette:"
+	pal_lbl.text = tr("Supercard Gradient Palette:")
 	pal_lbl.add_theme_font_size_override("font_size", 18)
 	pal_lbl.add_theme_color_override("font_color", Color(0.76, 0.84, 0.94))
 	right_stack.add_child(pal_lbl)
@@ -236,7 +236,7 @@ func _build_ui() -> void:
 	right_stack.add_child(HSeparator.new())
 
 	var metal_hdr := Label.new()
-	metal_hdr.text = "Blank Metal Sheets (Preview Only)"
+	metal_hdr.text = tr("Blank Metal Sheets (Preview Only)")
 	metal_hdr.add_theme_font_size_override("font_size", 21)
 	metal_hdr.add_theme_color_override("font_color", Color(0.95, 0.88, 0.62))
 	right_stack.add_child(metal_hdr)
@@ -246,13 +246,13 @@ func _build_ui() -> void:
 	right_stack.add_child(metal_row)
 
 	var gold_card := GoldSheetCardPreview.new(CARD_SIZE, 1.09, "gold")
-	metal_row.add_child(_wrap_card_slot(gold_card, "Brushed Gold"))
+	metal_row.add_child(_wrap_card_slot(gold_card, tr("Polished Gold")))
 
 	var silver_card := GoldSheetCardPreview.new(CARD_SIZE, 1.09, "silver")
-	metal_row.add_child(_wrap_card_slot(silver_card, "Brushed Silver"))
+	metal_row.add_child(_wrap_card_slot(silver_card, tr("Polished Silver")))
 
 	var metal_note := Label.new()
-	metal_note.text = "Pure brushed metal sheets without frames or labels, with chamfered edges and white sweeping sheen.\nNot used in gameplay."
+	metal_note.text = tr("Smooth polished metal sheets without frames or labels, with beveled edges and sweeping studio sheen.\nNot used in gameplay.")
 	metal_note.autowrap_mode = TextServer.AUTOWRAP_WORD
 	metal_note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	metal_note.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -316,7 +316,7 @@ func _refresh_tilt_btn() -> void:
 	if _tilt_btn == null:
 		return
 	var on: bool = AppOverlay.card_tilt_enabled
-	_tilt_btn.text = "3D Tilt: ON" if on else "3D Tilt: OFF"
+	_tilt_btn.text = tr("3D Tilt: ON") if on else tr("3D Tilt: OFF")
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.14, 0.42, 0.26, 0.96) if on else Color(0.20, 0.22, 0.28, 0.94)
 	sb.border_color = Color(0.38, 0.85, 0.56, 0.95) if on else Color(0.45, 0.48, 0.58, 0.85)

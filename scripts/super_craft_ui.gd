@@ -97,7 +97,7 @@ func _build_ui() -> void:
 	ccm.add_child(ccv)
 
 	_craft_choice_title = Label.new()
-	_craft_choice_title.text = "Craft Complete! Choose your Supercard"
+	_craft_choice_title.text = tr("Craft Complete! Choose your Supercard")
 	_craft_choice_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_craft_choice_title.add_theme_font_size_override("font_size", 32)
 	_craft_choice_title.add_theme_color_override("font_color", Color(0.96, 0.90, 1.0))
@@ -139,13 +139,13 @@ func _build_ui() -> void:
 	chm.add_child(chv)
 
 	_target_title_lbl = Label.new()
-	_target_title_lbl.text = "Change Hands — Choose Opponent"
+	_target_title_lbl.text = tr("Change Hands — Choose Opponent")
 	_target_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_target_title_lbl.add_theme_font_size_override("font_size", 32)
 	chv.add_child(_target_title_lbl)
 
 	_target_desc_lbl = Label.new()
-	_target_desc_lbl.text = "Swap your entire hand with the selected opponent (table color stays unchanged)."
+	_target_desc_lbl.text = tr("Swap your entire hand with the selected opponent (table color stays unchanged).")
 	_target_desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_target_desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
 	_target_desc_lbl.add_theme_font_size_override("font_size", 20)
@@ -316,7 +316,7 @@ func _show_craft_choice_modal(choice_dict: Dictionary) -> void:
 		col_box.add_child(card_btn)
 
 		var info_lbl := Label.new()
-		info_lbl.text = "%s\n%s" % [d["desc"], tr("Unlocked") if is_unlocked else d["req"]]
+		info_lbl.text = "%s\n%s" % [tr(str(d["desc"])), tr("Unlocked") if is_unlocked else tr(str(d["req"]))]
 		info_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		info_lbl.add_theme_font_size_override("font_size", 18)
 		info_lbl.add_theme_color_override("font_color", Color(0.92, 0.96, 0.85) if is_unlocked else Color(0.75, 0.55, 0.55))
@@ -363,7 +363,7 @@ func _open_target_picker(engine: GameEngine, my_id: int, card_id: String, mode: 
 		if _selected_change_target_id == 0:
 			_selected_change_target_id = pid
 		var btn := Button.new()
-		btn.text = "%s  —  %d cards" % [str(p.get("name", "Player")), p.get("hand", []).size()]
+		btn.text = tr("%s  —  %d cards") % [str(p.get("name", tr("Player"))), p.get("hand", []).size()]
 		btn.custom_minimum_size = Vector2(0, 62)
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.add_theme_font_size_override("font_size", 24)

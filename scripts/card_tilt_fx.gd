@@ -45,18 +45,26 @@ uniform vec2 cursor_pos = vec2(0.5, 0.5);
 uniform float hover_amount = 0.0;
 uniform float glossy = 0.0;
 uniform float aspect = 0.714;
+uniform sampler2D card_mask : filter_linear, repeat_disable;
+uniform float use_card_mask = 0.0;
 const float LIGHT_STRENGTH = 1.7;
 
-float rounded_box_mask(vec2 uv, float card_aspect, float inset, float radius) {
+float rounded_box_mask(vec2 uv, float card_aspect, vec2 half_ext, float radius) {
 	vec2 p = (uv - 0.5) * vec2(card_aspect, 1.0);
-	vec2 half_ext = vec2(card_aspect * 0.5 - inset, 0.5 - inset);
 	vec2 q = abs(p) - (half_ext - vec2(radius));
 	float d = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - radius;
-	return 1.0 - smoothstep(-0.008, 0.008, d);
+	return 1.0 - smoothstep(-0.004, 0.001, d);
 }
 
 void fragment() {
-	float tilt_mask = rounded_box_mask(UV, aspect, 0.005, 0.072);
+	float tilt_mask = 0.0;
+	if (use_card_mask > 0.5) {
+		float border_a = texture(card_mask, UV).a;
+		tilt_mask = smoothstep(0.45, 0.98, border_a);
+	} else {
+		vec2 card_half = vec2(aspect * (100.0 / 210.0), 140.0 / 297.0);
+		tilt_mask = rounded_box_mask(UV, aspect, card_half, 20.0 / 297.0);
+	}
 	if (tilt_mask <= 0.001) {
 		COLOR = vec4(0.0);
 	} else {
@@ -79,7 +87,8 @@ void fragment() {
 		}
 
 		if (glossy > 0.5) {
-			float gloss_mask = rounded_box_mask(UV, aspect, 0.044, 0.055);
+			vec2 inner_half = vec2(aspect * 0.5 - 0.044, 0.5 - 0.044);
+			float gloss_mask = rounded_box_mask(UV, aspect, inner_half, 0.055) * tilt_mask;
 			float sweep_pos = fract(TIME * 0.22) * 2.6 - 0.8;
 			float diag = UV.x * 0.65 + UV.y * 0.35;
 			float ambient_band = exp(-pow((diag - sweep_pos) * 7.5, 2.0)) * 0.14;
@@ -142,14 +151,22 @@ func _init(
 
 	_build_layers()
 
+func _get_shadow_base_pos() -> Vector2:
+	return Vector2(_card_size.x * (5.0 / 210.0) + 2.0, _card_size.y * (8.5 / 297.0) + 2.0)
+
 func _build_layers() -> void:
 	var half: Vector2 = _card_size * 0.5
+	var shadow_pos: Vector2 = _get_shadow_base_pos()
+	var shadow_sz := Vector2(
+		maxf(4.0, _card_size.x * (200.0 / 210.0) - 4.0),
+		maxf(4.0, _card_size.y * (280.0 / 297.0) - 4.0)
+	)
 
 	# 1. Soft drop shadow strictly BEHIND the card
 	_shadow_panel = Panel.new()
 	_shadow_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_shadow_panel.size = _card_size - Vector2(12.0, 12.0)
-	_shadow_panel.position = Vector2(6.0, 6.0)
+	_shadow_panel.size = shadow_sz
+	_shadow_panel.position = shadow_pos
 	_shadow_panel.visible = false
 	_shadow_panel.modulate.a = 0.0
 	var ssb := StyleBoxFlat.new()
@@ -174,7 +191,7 @@ func _build_layers() -> void:
 	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pivot_node.add_child(inner)
 
-	# 4. Lightweight subtle shading + wild/supercard glossy foil overlay inside card border
+	# 4. Lightweight subtle shading + wild/supercard glossy foil overlay strictly inside card border
 	_fx_mat = ShaderMaterial.new()
 	_fx_mat.shader = _get_fx_shader()
 	_fx_mat.set_shader_parameter("tilt", Vector2.ZERO)
@@ -182,6 +199,11 @@ func _build_layers() -> void:
 	_fx_mat.set_shader_parameter("hover_amount", 0.0)
 	_fx_mat.set_shader_parameter("glossy", 1.0 if _is_glossy else 0.0)
 	_fx_mat.set_shader_parameter("aspect", _card_size.x / maxf(1.0, _card_size.y))
+	if CardVisualFactory.tex_border != null:
+		_fx_mat.set_shader_parameter("card_mask", CardVisualFactory.tex_border)
+		_fx_mat.set_shader_parameter("use_card_mask", 1.0)
+	else:
+		_fx_mat.set_shader_parameter("use_card_mask", 0.0)
 
 	_fx_rect = ColorRect.new()
 	_fx_rect.position = -half
@@ -261,7 +283,7 @@ func _process(delta: float) -> void:
 		if _current_hover > 0.01:
 			_shadow_panel.visible = true
 			_shadow_panel.modulate.a = _current_hover * 0.70
-			_shadow_panel.position = Vector2(6.0, 6.0) + Vector2(-motion_tilt.x * 4.5 * TILT_STRENGTH, -motion_tilt.y * 4.5 * TILT_STRENGTH + 4.0 * _current_hover)
+			_shadow_panel.position = _get_shadow_base_pos() + Vector2(-motion_tilt.x * 4.5 * TILT_STRENGTH, -motion_tilt.y * 4.5 * TILT_STRENGTH + 4.0 * _current_hover)
 		else:
 			_shadow_panel.visible = false
 

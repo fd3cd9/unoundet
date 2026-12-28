@@ -10,8 +10,11 @@ signal action_logged(message: String)
 var settings: RoomSettings
 
 var players: Array = [] # Array of Dicts: { id: int, name: String, hand: Array[Card], finished_rank: int, is_bot: bool }
+const MAX_CARD_HISTORY := 12
+
 var deck: Array = [] # Array[Card]
 var played_cards: Array = [] # Discard pile Array[Card]
+var card_history: Array = [] # Copies of recently played cards (preserved across reshuffles)
 var current_card: Card = null
 var table_cards: Array = [] # 3 open market cards
 
@@ -59,6 +62,20 @@ var recent_score_events: Array = [] # Array of { seq, player_id, player_name, po
 var opening_draft_active: bool = false
 var opening_draft_queue: Array = [] # Array[int] player ids in reverse turn order, starter last
 
+# 2v2 Team Mode state
+var team_2v2_active: bool = false
+var team_2v2_collapsed_to_1v1: bool = false
+var team_piles: Array = [] # Array of 2 pile Dictionaries (L=0, R=1)
+var team_turn_team: int = 1 # 1 or 2
+var team_turn_queue: Array = [] # Remaining player_ids for current team's turn
+var team_turn_used_piles: Array = [] # Pile indices already played/skipped this team turn
+var team_captain_idx: Dictionary = { 1: 0, 2: 0 } # team_id -> 0 or 1
+var team_rosters: Dictionary = { 1: [], 2: [] } # team_id -> Array[int]
+var team_selected_pile: Dictionary = {} # player_id -> 0 or 1 (remembered selection)
+var team_swap_used_this_turn: bool = false
+var ghost_players: Dictionary = {} # player_id -> bool
+var team_active_pile_idx: int = 0
+
 func _init(room_settings: RoomSettings = null):
 	if room_settings != null:
 		settings = room_settings
@@ -66,10 +83,49 @@ func _init(room_settings: RoomSettings = null):
 		settings = RoomSettings.new()
 
 func is_score_rush() -> bool:
-	return settings != null and settings.win_condition == RoomSettings.WIN_SCORE_RUSH
+	return settings != null and settings.is_score_rush()
 
 func is_first_out() -> bool:
-	return settings != null and settings.win_condition == RoomSettings.WIN_FIRST_OUT
+	return settings != null and settings.is_first_out()
+
+func is_team_2v2() -> bool:
+	return team_2v2_active
+
+func get_player_team(pid: int) -> int:
+	return Team2v2Rules.get_player_team(self, pid)
+
+func is_ghost_player(pid: int) -> bool:
+	return Team2v2Rules.is_ghost(self, pid)
+
+func get_teammate_id(pid: int) -> int:
+	return Team2v2Rules.get_teammate_id(self, pid)
+
+func is_pile_locked_for_player(pid: int) -> bool:
+	return Team2v2Rules.is_pile_locked_for_player(self, pid)
+
+func get_effective_pile_idx(pid: int) -> int:
+	return Team2v2Rules.get_effective_pile_idx(self, pid)
+
+func select_pile(player_id: int, pile_idx: int) -> Dictionary:
+	return Team2v2Rules.select_pile(self, player_id, pile_idx)
+
+func skip_blocked_pile(player_id: int) -> Dictionary:
+	return Team2v2Rules.skip_blocked_pile(self, player_id)
+
+func can_swap_with_teammate(player_id: int) -> bool:
+	return Team2v2Rules.can_swap_with_teammate(self, player_id)
+
+func swap_with_teammate(player_id: int, my_card_id: String, mate_card_id: String) -> Dictionary:
+	return Team2v2Rules.swap_with_teammate(self, player_id, my_card_id, mate_card_id)
+
+func convert_player_to_bot(player_id: int) -> bool:
+	var p: Dictionary = find_player(player_id)
+	if p.is_empty():
+		return false
+	p["is_bot"] = true
+	log_event("%s left — replaced by a bot." % str(p.get("name", "Player")))
+	notify_state_changed()
+	return true
 
 func get_player_score(pid: int) -> int:
 	return int(scores.get(pid, 0))
@@ -91,10 +147,18 @@ func log_event(msg: String) -> void:
 			event_log = event_log.slice(event_log.size() - 20)
 	action_logged.emit(msg)
 
+func record_history_card(card: Card) -> void:
+	if card == null:
+		return
+	card_history.append(Card.new(card.clr, card.weight, card.id, false, card.played_by))
+	if card_history.size() > MAX_CARD_HISTORY:
+		card_history = card_history.slice(card_history.size() - MAX_CARD_HISTORY)
+
 func setup_game(player_list: Array) -> void:
 	players.clear()
 	deck.clear()
 	played_cards.clear()
+	card_history.clear()
 	table_cards.clear()
 	finished_players.clear()
 	pending_trade.clear()
@@ -119,6 +183,18 @@ func setup_game(player_list: Array) -> void:
 	recent_score_events.clear()
 	opening_draft_active = false
 	opening_draft_queue.clear()
+	team_2v2_active = false
+	team_2v2_collapsed_to_1v1 = false
+	team_piles.clear()
+	team_turn_team = 1
+	team_turn_queue.clear()
+	team_turn_used_piles.clear()
+	team_captain_idx = { 1: 0, 2: 0 }
+	team_rosters = { 1: [], 2: [] }
+	team_selected_pile.clear()
+	team_swap_used_this_turn = false
+	ghost_players.clear()
+	team_active_pile_idx = 0
 	event_log.clear()
 
 	turn_index = 0
@@ -137,7 +213,8 @@ func setup_game(player_list: Array) -> void:
 			"name": str(p_info.get("name", "Player")),
 			"hand": [],
 			"finished_rank": 0,
-			"is_bot": bool(p_info.get("is_bot", false))
+			"is_bot": bool(p_info.get("is_bot", false)),
+			"team": int(p_info.get("team", 0))
 		})
 		player_craft_stacks[pid_val] = []
 		trade_tokens[pid_val] = 1 if settings.enable_blind_trade else 0
@@ -159,7 +236,10 @@ func setup_game(player_list: Array) -> void:
 		DeckCraftRules.shuffle_array(craft_deck)
 	deal_initial_hands()
 	spawn_table_cards()
-	set_start_card()
+	if settings.is_team_2v2():
+		Team2v2Rules.setup_match(self, match_rng)
+	else:
+		set_start_card()
 	OpeningDraftRules.init_opening_draft(self)
 
 	if not opening_draft_active:
@@ -246,15 +326,20 @@ func can_play_card(player_id: int, card: Card) -> Dictionary:
 		return {"can": false, "reason": "Trade pending"}
 	if not pending_craft_choice.is_empty():
 		return {"can": false, "reason": "Supercard choice pending"}
+	if team_2v2_active:
+		if is_ghost_player(player_id):
+			return {"can": false, "reason": "Ghost cannot play cards"}
+		Team2v2Rules.sync_active_pile_view(self)
 
 	if pending_penalty_type != 0:
-		if plus_two_taken_this_penalty == 0 and CardCatalog.can_counter_penalty(pending_penalty_type, card.weight):
+		var allow_escalation: bool = settings == null or settings.enable_penalty_escalation
+		if plus_two_taken_this_penalty == 0 and CardCatalog.can_counter_penalty(pending_penalty_type, card.weight, allow_escalation):
 			return {"can": true, "reason": ""}
 		match pending_penalty_type:
 			CardCatalog.W_PLUS2:
-				return {"can": false, "reason": "Must play +2, +4, +8 or take penalty"}
+				return {"can": false, "reason": "Must play +2, +4, +8 or take penalty" if allow_escalation else "Must play +2 or take penalty"}
 			CardCatalog.W_PLUS4:
-				return {"can": false, "reason": "Must play +4, +8 or take penalty"}
+				return {"can": false, "reason": "Must play +4, +8 or take penalty" if allow_escalation else "Must play +4 or take penalty"}
 			_:
 				return {"can": false, "reason": "Must play +8 or take penalty"}
 
@@ -339,10 +424,14 @@ func _play_purple_craft_card(p: Dictionary, player_id: int, card: Card) -> Dicti
 	card.played_by = str(p.get("name", ""))
 	player_craft_stacks[player_id].append(card)
 
-	ScoreRushRules.award_score_rush_play(self, player_id, card, "craft")
+	var sr_finished: bool = ScoreRushRules.award_score_rush_play(self, player_id, card, "craft")
 	if is_game_over:
 		notify_state_changed()
 		return {"success": true, "finished": true, "game_over": true}
+	if sr_finished:
+		advance_turn(1)
+		notify_state_changed()
+		return {"success": true, "finished": true}
 
 	if p["hand"].is_empty():
 		if not is_score_rush():
@@ -400,22 +489,28 @@ func _play_color_stack_card(p: Dictionary, player_id: int, card: Card, chosen_co
 
 	for d_i in range(discarded_cards.size() - 1, -1, -1):
 		played_cards.append(discarded_cards[d_i])
+		record_history_card(discarded_cards[d_i])
 
 	# Choosing Purple (5) keeps the previous table color unchanged
 	card.clr = prev_clr if stack_clr == CardCatalog.CLR_PURPLE else stack_clr
 	card.played_by = str(p.get("name", ""))
 	current_card = card
 	played_cards.append(card)
+	record_history_card(card)
 	taken_from_table_this_turn = null
 	if stack_clr == CardCatalog.CLR_PURPLE:
 		log_event("%s played Color Stack (Purple, -%d; color stays %s)" % [p["name"], discarded_cards.size(), CardCatalog.get_color_name(card.clr)])
 	else:
 		log_event("%s played Color Stack (%s, -%d)" % [p["name"], CardCatalog.get_color_name(stack_clr), discarded_cards.size()])
 
-	ScoreRushRules.award_score_rush_play(self, player_id, card, "card", discarded_cards.size())
+	var sr_finished: bool = ScoreRushRules.award_score_rush_play(self, player_id, card, "card", discarded_cards.size())
 	if is_game_over:
 		notify_state_changed()
 		return {"success": true, "finished": true, "game_over": true}
+	if sr_finished:
+		advance_turn(1)
+		notify_state_changed()
+		return {"success": true, "finished": true}
 
 	if p["hand"].is_empty():
 		handle_player_finish(p)
@@ -454,19 +549,25 @@ func _play_card_drop_card(p: Dictionary, player_id: int, card: Card, discard_ids
 
 	for d_i in range(discarded_cards.size() - 1, -1, -1):
 		played_cards.append(discarded_cards[d_i])
+		record_history_card(discarded_cards[d_i])
 
 	# Color stays unchanged (no color picker).
 	card.clr = prev_clr
 	card.played_by = str(p.get("name", ""))
 	current_card = card
 	played_cards.append(card)
+	record_history_card(card)
 	taken_from_table_this_turn = null
 	log_event("%s played Card Drop (-%d; color stays %s)" % [p["name"], discarded_cards.size(), CardCatalog.get_color_name(card.clr)])
 
-	ScoreRushRules.award_score_rush_play(self, player_id, card, "card", discarded_cards.size())
+	var sr_finished: bool = ScoreRushRules.award_score_rush_play(self, player_id, card, "card", discarded_cards.size())
 	if is_game_over:
 		notify_state_changed()
 		return {"success": true, "finished": true, "game_over": true}
+	if sr_finished:
+		advance_turn(1)
+		notify_state_changed()
+		return {"success": true, "finished": true}
 
 	if p["hand"].is_empty():
 		handle_player_finish(p)
@@ -486,12 +587,17 @@ func _play_change_hands_card(p: Dictionary, player_id: int, card: Card, target_p
 	card.played_by = str(p.get("name", ""))
 	current_card = card
 	played_cards.append(card)
+	record_history_card(card)
 	taken_from_table_this_turn = null
 
-	ScoreRushRules.award_score_rush_play(self, player_id, card, "card")
+	var sr_finished: bool = ScoreRushRules.award_score_rush_play(self, player_id, card, "card")
 	if is_game_over:
 		notify_state_changed()
 		return {"success": true, "finished": true, "game_over": true}
+	if sr_finished:
+		advance_turn(1)
+		notify_state_changed()
+		return {"success": true, "finished": true}
 
 	if p["hand"].is_empty():
 		log_event("%s played Change Hands (last card!)" % p["name"])
@@ -518,9 +624,29 @@ func _play_standard_or_wild_card(p: Dictionary, player_id: int, card: Card, chos
 	if CardCatalog.is_wild_color_choice(card.weight):
 		card.clr = chosen_color if CardCatalog.is_standard_color(chosen_color) else CardCatalog.CLR_RED
 
-	current_card = card
 	card.played_by = str(p.get("name", ""))
 	played_cards.append(card)
+	record_history_card(card)
+
+	if team_2v2_active:
+		var exit_pile_idx: int = Team2v2Rules.apply_play_to_active_pile(self, p, card)
+		var pile_label: String = "L" if exit_pile_idx == 0 else "R"
+		log_event("%s played %s [%s]" % [p["name"], card_label(card), pile_label])
+		taken_from_table_this_turn = null
+		_apply_forgot_uno_penalty(p, player_id)
+		if p["hand"].is_empty():
+			Team2v2Rules.handle_player_empty_hand(self, p, exit_pile_idx)
+			if is_game_over or not team_2v2_active:
+				notify_state_changed()
+				return {"success": true, "finished": true, "game_over": is_game_over}
+			Team2v2Rules.advance_sub_turn(self)
+			notify_state_changed()
+			return {"success": true, "finished": true}
+		Team2v2Rules.advance_sub_turn(self)
+		notify_state_changed()
+		return {"success": true}
+
+	current_card = card
 	if card.weight == CardCatalog.W_PLUS8 and resolved_plus8_target_id > 0:
 		var t8_player: Dictionary = find_player(resolved_plus8_target_id)
 		var t8_name: String = str(t8_player.get("name", "")) if not t8_player.is_empty() else ""
@@ -555,10 +681,17 @@ func _play_standard_or_wild_card(p: Dictionary, player_id: int, card: Card, chos
 	elif card.weight == CardCatalog.W_BLOCK:
 		step_count = 2
 
-	ScoreRushRules.award_score_rush_play(self, player_id, card, "card")
+	var sr_finished: bool = ScoreRushRules.award_score_rush_play(self, player_id, card, "card")
 	if is_game_over:
 		notify_state_changed()
 		return {"success": true, "finished": true, "game_over": true}
+	if sr_finished:
+		if card.weight == CardCatalog.W_PLUS8 and resolved_plus8_target_id > 0:
+			jump_turn_to_player(resolved_plus8_target_id)
+		else:
+			advance_turn(step_count)
+		notify_state_changed()
+		return {"success": true, "finished": true}
 
 	if p["hand"].is_empty():
 		handle_player_finish(p)
@@ -596,6 +729,11 @@ func draw_market_card(player_id: int, table_index: int) -> Dictionary:
 	if p.is_empty():
 		return {"success": false, "reason": "Player not found"}
 
+	if team_2v2_active:
+		if is_ghost_player(player_id):
+			return Team2v2Rules.ghost_draw_market_card(self, player_id, table_index)
+		Team2v2Rules.sync_active_pile_view(self)
+
 	if not settings.enable_open_market:
 		if CardCatalog.is_penalty_weight(pending_penalty_type):
 			ScoreRushRules.reset_combo_and_domination_on_draw(self, player_id, true)
@@ -606,7 +744,11 @@ func draw_market_card(player_id: int, table_index: int) -> Dictionary:
 			pending_penalty_type = 0
 			stacked_penalty_count = 0
 			plus_two_taken_this_penalty = 0
-			advance_turn(1)
+			if team_2v2_active:
+				Team2v2Rules.save_penalty_progress_to_active_pile(self)
+				Team2v2Rules.advance_sub_turn(self)
+			else:
+				advance_turn(1)
 			notify_state_changed()
 			return {"success": true, "penalty_cleared": true}
 
@@ -641,12 +783,19 @@ func draw_market_card(player_id: int, table_index: int) -> Dictionary:
 			pending_penalty_type = 0
 			stacked_penalty_count = 0
 			plus_two_taken_this_penalty = 0
+			if team_2v2_active:
+				Team2v2Rules.save_penalty_progress_to_active_pile(self)
 			if not settings.instant_market_refill:
 				refill_table_cards()
 			log_event("%s took +%d penalty from market" % [p["name"], total_taken])
-			advance_turn(1)
+			if team_2v2_active:
+				Team2v2Rules.advance_sub_turn(self)
+			else:
+				advance_turn(1)
 			notify_state_changed()
 			return {"success": true, "penalty_cleared": true}
+		if team_2v2_active:
+			Team2v2Rules.save_penalty_progress_to_active_pile(self)
 		notify_state_changed()
 		return {"success": true, "penalty_cleared": false}
 
@@ -673,9 +822,14 @@ func draw_market_card(player_id: int, table_index: int) -> Dictionary:
 		pending_penalty_type = 0
 		stacked_penalty_count = 0
 		plus_two_taken_this_penalty = 0
+		if team_2v2_active:
+			Team2v2Rules.save_penalty_progress_to_active_pile(self)
 		refill_table_cards(allow_p4)
 		log_event("%s took +%d %s penalty" % [p["name"], total_pen, pen_label])
-		advance_turn(1)
+		if team_2v2_active:
+			Team2v2Rules.advance_sub_turn(self)
+		else:
+			advance_turn(1)
 		notify_state_changed()
 		return {"success": true, "penalty_cleared": true}
 
@@ -704,6 +858,10 @@ func pass_turn(player_id: int) -> Dictionary:
 		return {"success": false, "reason": "Not your turn"}
 	if opening_draft_active:
 		return {"success": false, "reason": "Opening market swap in progress"}
+	if team_2v2_active and is_ghost_player(player_id):
+		return Team2v2Rules.ghost_pass_turn(self, player_id)
+	if team_2v2_active:
+		Team2v2Rules.sync_active_pile_view(self)
 	if pending_penalty_type != 0:
 		return {"success": false, "reason": "Must resolve penalty before passing"}
 	if not pending_craft_choice.is_empty():
@@ -714,7 +872,12 @@ func pass_turn(player_id: int) -> Dictionary:
 	ScoreRushRules.reset_combo_and_domination_on_draw(self, player_id, true)
 	log_event("%s passed" % cur["name"])
 	taken_from_table_this_turn = null
-	advance_turn(1)
+	if team_2v2_active:
+		if not (team_active_pile_idx in team_turn_used_piles):
+			team_turn_used_piles.append(team_active_pile_idx)
+		Team2v2Rules.advance_sub_turn(self)
+	else:
+		advance_turn(1)
 	notify_state_changed()
 	return {"success": true}
 
@@ -812,6 +975,9 @@ func handle_player_abandon(player_id: int) -> void:
 	var p: Dictionary = find_player(player_id)
 	if p.is_empty() or int(p.get("finished_rank", 0)) > 0:
 		return
+	if team_2v2_active:
+		convert_player_to_bot(player_id)
+		return
 	var cur: Dictionary = get_current_player()
 	var was_current: bool = (not cur.is_empty() and int(cur.get("id", 0)) == player_id)
 
@@ -830,7 +996,10 @@ func handle_player_abandon(player_id: int) -> void:
 				var survivor: Dictionary = active_rem[0]
 				var s_pid: int = int(survivor.get("id", 0))
 				if is_score_rush():
-					ScoreRushRules.finish_score_rush_match(self, s_pid)
+					if is_first_out():
+						ScoreRushRules.finish_score_rush_match(self, s_pid)
+					else:
+						ScoreRushRules.finalize_elimination_match(self)
 				else:
 					finished_players.clear()
 					DeckCraftRules.flush_player_craft_to_discard(self, s_pid)
@@ -845,8 +1014,11 @@ func handle_player_abandon(player_id: int) -> void:
 					is_game_over = true
 					emit_game_over()
 			else:
-				is_game_over = true
-				emit_game_over()
+				if is_score_rush() and not is_first_out():
+					ScoreRushRules.finalize_elimination_match(self)
+				else:
+					is_game_over = true
+					emit_game_over()
 		elif was_current:
 			_clear_turn_penalties_and_advance()
 		notify_state_changed()
@@ -875,7 +1047,8 @@ func get_results() -> Array:
 				"name": p["name"],
 				"rank": p["finished_rank"],
 				"score": get_player_score(int(p["id"])),
-				"is_bot": p["is_bot"]
+				"is_bot": p["is_bot"],
+				"team": int(p.get("team", 0))
 			})
 	return results
 
@@ -906,6 +1079,9 @@ func _advance_turn_index_steps(steps: int) -> void:
 
 func advance_turn(steps: int = 1) -> void:
 	if is_game_over or get_active_players().is_empty():
+		return
+	if team_2v2_active:
+		Team2v2Rules.advance_sub_turn(self)
 		return
 	_finish_current_player_turn_cleanup()
 	_advance_turn_index_steps(steps)

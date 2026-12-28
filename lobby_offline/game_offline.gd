@@ -12,10 +12,24 @@ func _ready() -> void:
 	engine.game_over.connect(_on_game_over)
 	engine.trade_requested.connect(_on_trade_requested)
 
-	var player_list := [{"id": MY_PLAYER_ID, "name": Network.my_nickname if Network.my_nickname != "" else "You", "is_bot": false}]
+	var player_list: Array = []
 	var bot_count := clampi(Network.offline_bot_count, 1, 3)
-	for i in range(1, bot_count + 1):
-		player_list.append({"id": 100 + i, "name": "Bot %d" % i, "is_bot": true})
+	var is_2v2: bool = (Network.room_settings != null and Network.room_settings.is_team_2v2())
+	if is_2v2:
+		player_list.append({"id": MY_PLAYER_ID, "name": Network.my_nickname if Network.my_nickname != "" else "You", "is_bot": false, "team": 1})
+		if bot_count == 3:
+			player_list.append({"id": 101, "name": "Bot 1", "is_bot": true, "team": 1})
+			player_list.append({"id": 102, "name": "Bot 2", "is_bot": true, "team": 2})
+			player_list.append({"id": 103, "name": "Bot 3", "is_bot": true, "team": 2})
+		elif bot_count == 2:
+			player_list.append({"id": 101, "name": "Bot 1", "is_bot": true, "team": 2})
+			player_list.append({"id": 102, "name": "Bot 2", "is_bot": true, "team": 2})
+		else:
+			player_list.append({"id": 101, "name": "Bot 1", "is_bot": true, "team": 2})
+	else:
+		player_list.append({"id": MY_PLAYER_ID, "name": Network.my_nickname if Network.my_nickname != "" else "You", "is_bot": false})
+		for i in range(1, bot_count + 1):
+			player_list.append({"id": 100 + i, "name": "Bot %d" % i, "is_bot": true})
 
 	engine.setup_game(player_list)
 
@@ -103,6 +117,15 @@ func _submit_respond_trade(accept: bool, card_id: String = "") -> void:
 
 func _submit_return_trade() -> void:
 	_show_action_result(engine.return_trade(MY_PLAYER_ID))
+
+func _submit_select_pile(pile_idx: int) -> void:
+	_show_action_result(engine.select_pile(MY_PLAYER_ID, pile_idx))
+
+func _submit_skip_blocked_pile() -> void:
+	_show_action_result(engine.skip_blocked_pile(MY_PLAYER_ID))
+
+func _submit_swap_teammate(my_card_id: String, mate_card_id: String) -> void:
+	_show_action_result(engine.swap_with_teammate(MY_PLAYER_ID, my_card_id, mate_card_id))
 
 func _on_back_pressed() -> void:
 	get_tree().change_scene_to_file("res://menu.tscn")

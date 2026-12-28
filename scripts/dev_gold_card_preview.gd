@@ -13,22 +13,22 @@ const FORESHORTEN_Y := CardTiltFx.FORESHORTEN_Y
 
 const METAL_PRESETS := {
 	"gold": {
-		"c0": Color(0.18, 0.12, 0.02),
-		"c1": Color(0.48, 0.34, 0.07),
-		"c2": Color(0.76, 0.59, 0.17),
-		"c3": Color(0.95, 0.83, 0.44),
-		"c4": Color(1.00, 0.96, 0.78),
-		"rim": Color(1.00, 0.95, 0.74),
-		"tint": Vector3(0.04, 0.025, -0.02)
+		"c0": Color(0.24, 0.16, 0.03),
+		"c1": Color(0.56, 0.40, 0.09),
+		"c2": Color(0.84, 0.66, 0.22),
+		"c3": Color(0.97, 0.87, 0.50),
+		"c4": Color(1.00, 0.97, 0.84),
+		"rim": Color(1.00, 0.96, 0.78),
+		"tint": Vector3(0.035, 0.02, -0.015)
 	},
 	"silver": {
-		"c0": Color(0.32, 0.35, 0.40),
-		"c1": Color(0.58, 0.62, 0.68),
-		"c2": Color(0.80, 0.83, 0.88),
-		"c3": Color(0.94, 0.96, 0.99),
+		"c0": Color(0.26, 0.29, 0.35),
+		"c1": Color(0.52, 0.56, 0.64),
+		"c2": Color(0.76, 0.80, 0.87),
+		"c3": Color(0.93, 0.95, 0.99),
 		"c4": Color(1.00, 1.00, 1.00),
 		"rim": Color(1.00, 1.00, 1.00),
-		"tint": Vector3(-0.015, 0.0, 0.025)
+		"tint": Vector3(-0.012, 0.0, 0.022)
 	}
 }
 
@@ -108,61 +108,57 @@ void fragment() {
 	if (outer_mask <= 0.001) {
 		COLOR = vec4(0.0);
 	} else {
-		// Vertical brushed metal hairlines (3 frequencies matching raw brushed sheet foil)
-		float fine_brush = noise2(vec2(UV.x * 260.0, UV.y * 5.2));
-		float mid_brush = noise2(vec2(UV.x * 96.0 + 11.7, UV.y * 2.8));
-		float wide_brush = noise2(vec2(UV.x * 26.0 + 4.3, UV.y * 1.4));
-		float hairline = noise2(vec2(UV.x * 460.0 + 33.1, UV.y * 9.0));
-		float micro_grain = hash21(floor(UV * vec2(220.0, 310.0))) - 0.5;
+		// Smooth polished metal coordinates shifted by tilt (studio horizon reflection feel)
+		vec2 p = UV - 0.5;
+		vec2 light_shift = vec2(tilt.x * 0.30, tilt.y * 0.22);
+		float diag_coord = (p.x * 0.78 - p.y * 0.52) + light_shift.x * 0.65 - light_shift.y * 0.45;
 
-		float brush = (fine_brush * 0.42 + mid_brush * 0.30 + wide_brush * 0.18 + hairline * 0.10) - 0.5;
-		brush += micro_grain * 0.045;
+		// Broad silky studio softbox reflections (zero hair-like streaks)
+		float base_grad = smoothstep(-0.62, 0.62, p.x * 0.65 + p.y * 0.35 + light_shift.x * 0.7);
+		float primary_band = exp(-pow((diag_coord + 0.14) * 3.1, 2.0)) * 0.44;
+		float secondary_band = exp(-pow((diag_coord - 0.34) * 4.8, 2.0)) * 0.26;
+		float dark_horizon = exp(-pow((diag_coord - 0.08) * 5.2, 2.0)) * 0.22;
+		float soft_glow = exp(-dot((p - vec2(0.18 - light_shift.x * 0.5, -0.22 - light_shift.y * 0.5)) * vec2(aspect, 1.0), (p - vec2(0.18 - light_shift.x * 0.5, -0.22 - light_shift.y * 0.5)) * vec2(aspect, 1.0)) * 3.2) * 0.20;
 
-		// Anisotropic sheet lighting (moody top-left -> bright right & lower reflection strip)
-		vec2 light_shift = vec2(tilt.x * 0.26, tilt.y * 0.18);
-		float key_x = smoothstep(-0.18, 1.08, UV.x + light_shift.x * 0.9 + (UV.y - 0.5) * 0.14);
-		float lower_band = exp(-pow((UV.y - (0.78 - tilt.y * 0.22)) * 4.4, 2.0)) * 0.36;
-		float corner_vignette = smoothstep(0.05, 0.72, UV.x * 0.75 + UV.y * 0.45);
-		float roll_wave = 0.5 + 0.5 * sin((UV.x * 2.4 - UV.y * 0.65) + tilt.x * 2.0 - tilt.y * 1.1);
+		// Ultra-subtle isotropic satin smoothness (barely perceptible, never looks like hair)
+		float silk_var = noise2(vec2(UV.x * 6.5 + 3.1, UV.y * 6.5 + 1.7)) - 0.5;
+		float fine_satin = noise2(vec2(UV.x * 28.0 + 7.4, UV.y * 28.0 + 2.3)) - 0.5;
+		float micro_sheen = (hash21(floor(UV * vec2(180.0, 250.0))) - 0.5) * 0.010;
 
-		float lum = 0.18 + key_x * 0.48 + corner_vignette * 0.12 + lower_band + (roll_wave - 0.5) * 0.14;
-		float brush_amp = mix(0.22, 0.38, clamp(lum, 0.0, 1.0));
-		lum += brush * brush_amp;
+		float lum = 0.26 + base_grad * 0.34 + primary_band + secondary_band - dark_horizon + soft_glow;
+		lum += silk_var * 0.032 + fine_satin * 0.014 + micro_sheen;
 
-		// Subtle 3D tilt shading
-		vec3 light_dir = normalize(vec3(0.22, -0.68, 0.70));
-		vec3 card_n = normalize(vec3(-tilt.x * 0.48, tilt.y * 0.60, 1.0));
+		// Smooth 3D tilt shading
+		vec3 light_dir = normalize(vec3(0.24, -0.66, 0.71));
+		vec3 card_n = normalize(vec3(-tilt.x * 0.52, tilt.y * 0.62, 1.0));
 		float delta_light = dot(card_n, light_dir) - light_dir.z;
-		lum += delta_light * 0.42 * hover_amount;
-
-		// Crisp vertical micro-scratches & troughs
-		float scratch = smoothstep(0.84, 0.98, hairline) * 0.11;
-		float dark_line = smoothstep(0.84, 0.98, 1.0 - fine_brush) * 0.09;
-		lum = clamp(lum + scratch - dark_line, 0.04, 1.0);
+		lum += delta_light * 0.48 * hover_amount;
+		lum = clamp(lum, 0.05, 1.0);
 
 		vec3 metal_col = metal_ramp(lum);
-		metal_col += streak_tint * (mid_brush - 0.5);
+		metal_col += streak_tint * (silk_var * 0.65 + (primary_band - dark_horizon) * 0.35);
 
-		// Subtle physical cut-edge chamfer (no painted frame, just edge reflection)
-		float rim_bright = smoothstep(-0.018, -0.006, sdf) * (1.0 - smoothstep(-0.006, 0.002, sdf));
-		float edge_light = clamp(0.55 + (0.5 - UV.y) * 0.55 + (UV.x - 0.5) * 0.40 + tilt.x * 0.35 - tilt.y * 0.35, 0.15, 1.0);
-		metal_col = mix(metal_col, rim_hi.rgb, rim_bright * 0.55 * edge_light);
+		// Crisp double-step chamfered edge reflection (polished cut metal bevel)
+		float inner_bevel = smoothstep(-0.026, -0.010, sdf) * (1.0 - smoothstep(-0.010, -0.002, sdf));
+		float rim_bright = smoothstep(-0.014, -0.005, sdf) * (1.0 - smoothstep(-0.005, 0.002, sdf));
+		float edge_light = clamp(0.55 + (0.5 - UV.y) * 0.58 + (UV.x - 0.5) * 0.42 + tilt.x * 0.38 - tilt.y * 0.38, 0.14, 1.0);
+		metal_col = mix(metal_col, c0.rgb, inner_bevel * (0.28 * (1.0 - edge_light * 0.55)));
+		metal_col = mix(metal_col, rim_hi.rgb, rim_bright * 0.72 * edge_light);
 
-		// Pure white sweeping sheen matching black Wild / +4 cards
+		// Smooth mirror-like white sweeping sheen (matches Wild / +4 cards cleanly)
 		float sweep_pos = fract(TIME * 0.24) * 2.6 - 0.8;
 		float diag = UV.x * 0.65 + UV.y * 0.35;
-		float main_sweep = exp(-pow((diag - sweep_pos) * 7.8, 2.0)) * 0.58;
-		float trail_sweep = exp(-pow((diag - (sweep_pos - 0.18)) * 16.0, 2.0)) * 0.24;
-		float grain_glint = mix(0.72, 1.32, fine_brush);
-		float ambient_shine = (main_sweep + trail_sweep) * grain_glint;
+		float main_sweep = exp(-pow((diag - sweep_pos) * 7.2, 2.0)) * 0.56;
+		float trail_sweep = exp(-pow((diag - (sweep_pos - 0.17)) * 14.0, 2.0)) * 0.22;
+		float ambient_shine = main_sweep + trail_sweep;
 
 		vec2 refl_center = mix(vec2(0.5), clamp(cursor_pos, vec2(0.0), vec2(1.0)), hover_amount);
 		vec2 d_cur = (UV - refl_center) * vec2(aspect, 1.0);
-		float spec_spot = exp(-dot(d_cur, d_cur) * 5.2) * (0.34 * hover_amount);
-		float tilt_band_pos = 0.5 + (tilt.x * 0.36 + tilt.y * 0.26);
-		float tilt_streak = exp(-pow((diag - tilt_band_pos) * 5.6, 2.0)) * (0.30 * hover_amount) * grain_glint;
+		float spec_spot = exp(-dot(d_cur, d_cur) * 6.0) * (0.36 * hover_amount);
+		float tilt_band_pos = 0.5 + (tilt.x * 0.38 + tilt.y * 0.28);
+		float tilt_streak = exp(-pow((diag - tilt_band_pos) * 5.2, 2.0)) * (0.30 * hover_amount);
 
-		float white_shine = clamp(ambient_shine + spec_spot + tilt_streak, 0.0, 0.82);
+		float white_shine = clamp(ambient_shine + spec_spot + tilt_streak, 0.0, 0.84);
 		vec3 final_col = mix(metal_col, vec3(1.0, 1.0, 1.0), white_shine);
 
 		COLOR = vec4(clamp(final_col, vec3(0.0), vec3(1.0)), outer_mask * COLOR.a);

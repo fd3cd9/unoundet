@@ -25,7 +25,7 @@ func _ready() -> void:
 
 func _build_preview() -> void:
 	var hdr := Label.new()
-	hdr.text = "Incoming"
+	hdr.text = tr("Incoming")
 	hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hdr.add_theme_font_size_override("font_size", 19)
 	hdr.add_theme_color_override("font_color", Color(0.80, 0.85, 0.94))
@@ -58,7 +58,7 @@ func _build_preview() -> void:
 	card_root.add_child(_center_lbl)
 
 	_kind_lbl = Label.new()
-	_kind_lbl.text = "Number card"
+	_kind_lbl.text = tr("Number card")
 	_kind_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_kind_lbl.add_theme_font_size_override("font_size", 20)
 	_kind_lbl.add_theme_color_override("font_color", Color(0.98, 0.90, 0.45))
@@ -71,10 +71,10 @@ func set_card_kind(kind: String, is_purple: bool = false) -> void:
 	_is_purple = is_purple
 	if _kind_lbl != null:
 		if _is_purple:
-			_kind_lbl.text = "Purple card"
+			_kind_lbl.text = tr("Purple card")
 			_kind_lbl.add_theme_color_override("font_color", Color(0.82, 0.56, 1.0))
 		else:
-			_kind_lbl.text = "Special card" if _kind == "special" else "Number card"
+			_kind_lbl.text = tr("Special card") if _kind == "special" else tr("Number card")
 			_kind_lbl.add_theme_color_override("font_color", Color(0.98, 0.90, 0.45))
 	if _fill_node != null and _is_purple:
 		_fill_node.modulate = CardVisualFactory.get_card_color(5)
@@ -88,10 +88,10 @@ func set_incoming_title(sender_name: String, kind: String, is_purple: bool) -> v
 		return
 	var safe_sender: String = sender_name.replace("[", "[lb]")
 	if is_purple:
-		_title_rich.text = "%s offers you a [color=#c98bff][b]purple[/b][/color] card! Pick a card to swap:" % safe_sender
+		_title_rich.text = tr("%s offers you a [color=#c98bff][b]purple[/b][/color] card! Pick a card to swap:") % safe_sender
 	else:
-		var kind_txt: String = "Special card" if kind == "special" else "Number card"
-		_title_rich.text = "%s offers you a %s! Pick a card to swap:" % [safe_sender, kind_txt]
+		var kind_txt: String = tr("Special card") if kind == "special" else tr("Number card")
+		_title_rich.text = tr("%s offers you a %s! Pick a card to swap:") % [safe_sender, kind_txt]
 
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():

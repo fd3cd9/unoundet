@@ -252,3 +252,187 @@ static func update_local_score_panel(
 		if dom_streak >= 1:
 			var next_bonus: int = ScoreRushBalance.get_domination_bonus_for_streak(dom_streak + 1)
 			dom_lbl.text = TranslationServer.translate("Dom: x%d (next +%d)") % [dom_streak, next_bonus]
+
+static func create_score_leaderboard_panel() -> Dictionary:
+	var panel := PanelContainer.new()
+	panel.visible = false
+	panel.offset_left = 1230.0
+	panel.offset_top = 408.0
+	panel.offset_right = 1496.0
+	panel.offset_bottom = 556.0
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.z_index = 1
+
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.08, 0.13, 0.20, 0.90)
+	sb.border_color = Color(0.32, 0.78, 0.96, 0.85)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(12)
+	panel.add_theme_stylebox_override("panel", sb)
+
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 10)
+	margin.add_theme_constant_override("margin_right", 10)
+	margin.add_theme_constant_override("margin_top", 7)
+	margin.add_theme_constant_override("margin_bottom", 7)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(margin)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 4)
+	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_child(vbox)
+
+	var title_lbl := Label.new()
+	title_lbl.text = TranslationServer.translate("Leaderboard")
+	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_lbl.add_theme_font_size_override("font_size", 14)
+	title_lbl.add_theme_color_override("font_color", Color(0.58, 0.88, 1.0, 0.92))
+	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(title_lbl)
+
+	var rows_box := VBoxContainer.new()
+	rows_box.add_theme_constant_override("separation", 3)
+	rows_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rows_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(rows_box)
+
+	return {
+		"panel": panel,
+		"title_label": title_lbl,
+		"rows_box": rows_box,
+		"last_sig": ""
+	}
+
+static func update_score_leaderboard(
+	refs: Dictionary,
+	visible_flag: bool,
+	engine: GameEngine,
+	my_id: int
+) -> void:
+	if refs.is_empty():
+		return
+	var panel: PanelContainer = refs.get("panel")
+	if panel == null:
+		return
+	panel.visible = visible_flag
+	if not visible_flag or engine == null:
+		return
+
+	var title_lbl: Label = refs.get("title_label")
+	var loc_title: String = TranslationServer.translate("Leaderboard")
+	if title_lbl != null and title_lbl.text != loc_title:
+		title_lbl.text = loc_title
+
+	var rows_box: VBoxContainer = refs.get("rows_box")
+	if rows_box == null:
+		return
+
+	var ordered: Array = engine.players.duplicate()
+	ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var aid: int = int(a.get("id", 0))
+		var bid: int = int(b.get("id", 0))
+		var a_ab: bool = bool(engine.abandoned_players.get(aid, false))
+		var b_ab: bool = bool(engine.abandoned_players.get(bid, false))
+		if a_ab != b_ab:
+			return not a_ab
+		var a_fin: int = int(a.get("finished_rank", 0))
+		var b_fin: int = int(b.get("finished_rank", 0))
+		if not a_ab and not b_ab:
+			if (a_fin > 0) != (b_fin > 0):
+				return a_fin > 0
+			if a_fin > 0 and b_fin > 0 and a_fin != b_fin:
+				return a_fin < b_fin
+		var sa: int = engine.get_player_score(aid)
+		var sb: int = engine.get_player_score(bid)
+		if sa != sb:
+			return sa > sb
+		var ha: int = a.get("hand", []).size()
+		var hb: int = b.get("hand", []).size()
+		if ha != hb:
+			return ha < hb
+		return aid < bid
+	)
+
+	var sig_parts := PackedStringArray([TranslationServer.get_locale()])
+	for p in ordered:
+		var pid: int = int(p.get("id", 0))
+		sig_parts.append("%d:%s:%d:%d:%d" % [pid, str(p.get("name", "")), engine.get_player_score(pid), int(p.get("finished_rank", 0)), 1 if bool(engine.abandoned_players.get(pid, false)) else 0])
+	var sig: String = "|".join(sig_parts)
+	if str(refs.get("last_sig", "")) == sig:
+		return
+	refs["last_sig"] = sig
+
+	UiUtils.clear_children(rows_box)
+
+	var rank_colors := [
+		Color(1.0, 0.86, 0.25), # #1 gold
+		Color(0.84, 0.89, 0.96), # #2 silver
+		Color(0.82, 0.62, 0.44), # #3 bronze
+		Color(0.62, 0.70, 0.80)  # #4 muted
+	]
+
+	for i in range(ordered.size()):
+		var p: Dictionary = ordered[i]
+		var pid: int = int(p.get("id", 0))
+		var pname: String = str(p.get("name", "Player"))
+		var pscore: int = engine.get_player_score(pid)
+		var is_me: bool = (pid == my_id)
+		var is_ab: bool = bool(engine.abandoned_players.get(pid, false))
+		var rcol: Color = rank_colors[mini(i, rank_colors.size() - 1)]
+
+		var row_panel := PanelContainer.new()
+		row_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var rsb := StyleBoxFlat.new()
+		if is_me:
+			rsb.bg_color = Color(0.14, 0.30, 0.44, 0.85)
+			rsb.border_color = Color(0.42, 0.86, 1.0, 0.78)
+			rsb.set_border_width_all(1)
+		else:
+			rsb.bg_color = Color(0.05, 0.08, 0.14, 0.48)
+		rsb.set_corner_radius_all(6)
+		rsb.content_margin_left = 7.0
+		rsb.content_margin_right = 7.0
+		rsb.content_margin_top = 2.0
+		rsb.content_margin_bottom = 2.0
+		row_panel.add_theme_stylebox_override("panel", rsb)
+
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row_panel.add_child(row)
+
+		var rank_lbl := Label.new()
+		rank_lbl.text = "#%d" % (i + 1)
+		rank_lbl.custom_minimum_size = Vector2(26, 0)
+		rank_lbl.add_theme_font_size_override("font_size", 15)
+		rank_lbl.add_theme_color_override("font_color", Color(0.55, 0.58, 0.65) if is_ab else rcol)
+		rank_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(rank_lbl)
+
+		var name_lbl := Label.new()
+		name_lbl.text = pname
+		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_lbl.clip_text = true
+		name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		name_lbl.add_theme_font_size_override("font_size", 15)
+		if is_ab:
+			name_lbl.add_theme_color_override("font_color", Color(0.55, 0.58, 0.65))
+		elif is_me:
+			name_lbl.add_theme_color_override("font_color", Color(1.0, 0.94, 0.62))
+		else:
+			name_lbl.add_theme_color_override("font_color", Color(0.88, 0.92, 0.98))
+		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(name_lbl)
+
+		var pts_lbl := Label.new()
+		pts_lbl.text = str(pscore)
+		pts_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		pts_lbl.custom_minimum_size = Vector2(44, 0)
+		pts_lbl.add_theme_font_size_override("font_size", 15)
+		pts_lbl.add_theme_color_override("font_color", Color(0.55, 0.58, 0.65) if is_ab else (rcol if i == 0 else Color(0.62, 0.90, 1.0)))
+		pts_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(pts_lbl)
+
+		rows_box.add_child(row_panel)
+

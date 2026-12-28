@@ -501,6 +501,7 @@ wss.on('connection', (ws) => {
                 matchSeq: 0,
                 matchStatsRecorded: false,
                 matchParticipants: new Map(),
+                teams: new Map(),
                 peers: new Map(),
             };
             const statKey = assignStatKey(room, sessionToken, browserToken, playerName);
@@ -637,9 +638,11 @@ wss.on('connection', (ws) => {
                     room.lastMaskedStates = {};
                     room.started = false;
                     if (room.finishedPlayerIds) room.finishedPlayerIds.clear();
+                    if (room.teams) room.teams.clear();
                 } else {
                     room.lastState = data.payload;
                     syncFinishedPlayersFromState(room, data.payload);
+                    syncTeamsFromState(room, data.payload);
                 }
             }
         } else if (type === 'chat') {
@@ -658,16 +661,22 @@ wss.on('connection', (ws) => {
 
             const cleanText = rawText.slice(0, 100);
             const isSpectatorMsg = Boolean(room.started && room.finishedPlayerIds && room.finishedPlayerIds.has(peer.id));
+            const reqChannel = String(data.channel || (data.payload && data.payload.channel) || '').toLowerCase();
+            const senderTeam = (room.teams && room.teams.get(peer.id)) || 0;
+            const isTeamMsg = Boolean(!isSpectatorMsg && reqChannel === 'team' && room.started && (senderTeam === 1 || senderTeam === 2));
             const chatPayload = {
                 type: 'chat',
                 sender_id: peer.id,
                 sender_name: peer.name,
                 text: cleanText,
                 spectator: isSpectatorMsg,
+                team_msg: isTeamMsg,
                 ts: now,
             };
             if (isSpectatorMsg) {
                 broadcastToSpectators(room, chatPayload);
+            } else if (isTeamMsg) {
+                broadcastToTeam(room, senderTeam, chatPayload);
             } else {
                 broadcastToRoom(room, chatPayload);
             }
@@ -688,6 +697,16 @@ wss.on('connection', (ws) => {
                     room.lastState = null;
                     room.lastMaskedStates = {};
                     if (room.finishedPlayerIds) room.finishedPlayerIds.clear();
+                    if (!room.teams) room.teams = new Map();
+                    room.teams.clear();
+                    if (data.payload && typeof data.payload === 'object') {
+                        if (data.payload.team_map && typeof data.payload.team_map === 'object') {
+                            syncTeamsFromMap(room, data.payload.team_map);
+                        }
+                        if (data.payload.initial_state && typeof data.payload.initial_state === 'object') {
+                            syncTeamsFromState(room, data.payload.initial_state);
+                        }
+                    }
                     room.matchSeq = (room.matchSeq || 0) + 1;
                     room.matchStatsRecorded = false;
                     room.matchParticipants = new Map();
@@ -699,6 +718,7 @@ wss.on('connection', (ws) => {
                     room.lastState = null;
                     room.lastMaskedStates = {};
                     if (room.finishedPlayerIds) room.finishedPlayerIds.clear();
+                    if (room.teams) room.teams.clear();
                 } else if (action === 'sync_state' && data.payload && typeof data.payload === 'object') {
                     const tid = Number(data.target_id || 0);
                     if (tid > 0) {
@@ -714,9 +734,11 @@ wss.on('connection', (ws) => {
                         room.lastMaskedStates = {};
                         room.started = false;
                         if (room.finishedPlayerIds) room.finishedPlayerIds.clear();
+                        if (room.teams) room.teams.clear();
                     } else {
                         room.lastState = data.payload;
                         syncFinishedPlayersFromState(room, data.payload);
+                        syncTeamsFromState(room, data.payload);
                     }
                 }
             }
@@ -812,10 +834,47 @@ function syncFinishedPlayersFromState(room, statePayload) {
     }
 }
 
+function syncTeamsFromMap(room, teamMap) {
+    if (!room || !teamMap || typeof teamMap !== 'object') return;
+    if (!room.teams) room.teams = new Map();
+    for (const [k, v] of Object.entries(teamMap)) {
+        const pid = Number(k);
+        const t = Number(v);
+        if (pid > 0 && (t === 1 || t === 2)) {
+            room.teams.set(pid, t);
+        }
+    }
+}
+
+function syncTeamsFromState(room, statePayload) {
+    if (!room || !statePayload || typeof statePayload !== 'object') return;
+    if (!room.teams) room.teams = new Map();
+    if (!statePayload.team_2v2_active) return;
+    const pList = Array.isArray(statePayload.players) ? statePayload.players : [];
+    for (const p of pList) {
+        const pid = Number(p && p.id || 0);
+        const t = Number(p && p.team || 0);
+        if (pid > 0 && (t === 1 || t === 2)) {
+            room.teams.set(pid, t);
+        }
+    }
+}
+
 function broadcastToRoom(room, data, excludeWs = null) {
     const msg = JSON.stringify(data);
     for (const peer of room.peers.values()) {
         if (peer.ws && peer.ws !== excludeWs && peer.ws.readyState === WebSocket.OPEN) {
+            peer.ws.send(msg);
+        }
+    }
+}
+
+function broadcastToTeam(room, teamId, data) {
+    if (!room || !room.teams) return;
+    const msg = JSON.stringify(data);
+    for (const peer of room.peers.values()) {
+        if (room.finishedPlayerIds && room.finishedPlayerIds.has(peer.id)) continue;
+        if (room.teams.get(peer.id) === teamId && peer.ws && peer.ws.readyState === WebSocket.OPEN) {
             peer.ws.send(msg);
         }
     }

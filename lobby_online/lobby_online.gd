@@ -54,38 +54,90 @@ func _ready() -> void:
 
 func _setup_host_match() -> void:
 	_spectating_players.clear()
+	var is_2v2: bool = (Network.room_settings != null and Network.room_settings.is_team_2v2())
+	Network.local_is_team_2v2 = is_2v2
 	var player_list: Array = []
 	var used_ids: Dictionary = {}
 	var used_names: Dictionary = {}
-	for p in Network.peers:
-		var pid: int = int(p["id"])
-		var pname: String = str(p["name"])
-		used_ids[pid] = true
-		used_names[pname.strip_edges().to_lower()] = true
-		player_list.append({
-			"id": pid,
-			"name": pname,
-			"is_bot": false
-		})
-	var max_bots: int = maxi(0, 4 - player_list.size())
-	var bot_count: int = clampi(Network.room_settings.online_bot_count, 0, max_bots)
-	var bot_num: int = 1
-	for _i in range(bot_count):
-		var bot_id: int = 100 + bot_num
-		while used_ids.has(bot_id):
-			bot_id += 1
-		var bot_name: String = "Bot %d" % bot_num
-		while used_names.has(bot_name.to_lower()):
+	if is_2v2:
+		var t1_list: Array = []
+		var t2_list: Array = []
+		for p in Network.peers:
+			var pid: int = int(p["id"])
+			var pname: String = str(p["name"])
+			used_ids[pid] = true
+			used_names[pname.strip_edges().to_lower()] = true
+			var t_val: int = int(Network.room_settings.online_team_assignments.get(str(pid), 0))
+			if t_val != 1 and t_val != 2:
+				t_val = 1 if t1_list.size() <= t2_list.size() else 2
+			var entry: Dictionary = { "id": pid, "name": pname, "is_bot": false, "team": t_val }
+			if t_val == 1 and t1_list.size() < 2:
+				t1_list.append(entry)
+			elif t2_list.size() < 2:
+				entry["team"] = 2
+				t2_list.append(entry)
+			else:
+				entry["team"] = 1
+				t1_list.append(entry)
+		var bot_num: int = 1
+		var t1_bots: int = clampi(Network.room_settings.online_bots_team1, 0, maxi(0, 2 - t1_list.size()))
+		for _i in range(t1_bots):
+			var bot_id: int = 100 + bot_num
+			while used_ids.has(bot_id):
+				bot_id += 1
+			var bot_name: String = "Bot %d" % bot_num
+			while used_names.has(bot_name.to_lower()):
+				bot_num += 1
+				bot_name = "Bot %d" % bot_num
+			used_ids[bot_id] = true
+			used_names[bot_name.to_lower()] = true
+			t1_list.append({ "id": bot_id, "name": bot_name, "is_bot": true, "team": 1 })
 			bot_num += 1
-			bot_name = "Bot %d" % bot_num
-		used_ids[bot_id] = true
-		used_names[bot_name.to_lower()] = true
-		player_list.append({
-			"id": bot_id,
-			"name": bot_name,
-			"is_bot": true
-		})
-		bot_num += 1
+		var t2_bots: int = clampi(Network.room_settings.online_bots_team2, 0, maxi(0, 2 - t2_list.size()))
+		for _i in range(t2_bots):
+			var bot_id2: int = 100 + bot_num
+			while used_ids.has(bot_id2):
+				bot_id2 += 1
+			var bot_name2: String = "Bot %d" % bot_num
+			while used_names.has(bot_name2.to_lower()):
+				bot_num += 1
+				bot_name2 = "Bot %d" % bot_num
+			used_ids[bot_id2] = true
+			used_names[bot_name2.to_lower()] = true
+			t2_list.append({ "id": bot_id2, "name": bot_name2, "is_bot": true, "team": 2 })
+			bot_num += 1
+		player_list.append_array(t1_list)
+		player_list.append_array(t2_list)
+	else:
+		for p in Network.peers:
+			var pid: int = int(p["id"])
+			var pname: String = str(p["name"])
+			used_ids[pid] = true
+			used_names[pname.strip_edges().to_lower()] = true
+			player_list.append({
+				"id": pid,
+				"name": pname,
+				"is_bot": false
+			})
+		var max_bots: int = maxi(0, 4 - player_list.size())
+		var bot_count: int = clampi(Network.room_settings.online_bot_count, 0, max_bots)
+		var bot_num: int = 1
+		for _i in range(bot_count):
+			var bot_id: int = 100 + bot_num
+			while used_ids.has(bot_id):
+				bot_id += 1
+			var bot_name: String = "Bot %d" % bot_num
+			while used_names.has(bot_name.to_lower()):
+				bot_num += 1
+				bot_name = "Bot %d" % bot_num
+			used_ids[bot_id] = true
+			used_names[bot_name.to_lower()] = true
+			player_list.append({
+				"id": bot_id,
+				"name": bot_name,
+				"is_bot": true
+			})
+			bot_num += 1
 	engine.setup_game(player_list)
 	_broadcast_full_state()
 	_trigger_bot_if_needed()
@@ -251,6 +303,12 @@ func _execute_action_on_host(pid: int, payload: Dictionary) -> void:
 			res = engine.respond_trade(pid, bool(payload.get("accept", false)), str(payload.get("card_id", "")))
 		"return_trade":
 			res = engine.return_trade(pid)
+		"select_pile":
+			res = engine.select_pile(pid, int(payload.get("pile_idx", 0)))
+		"skip_blocked_pile":
+			res = engine.skip_blocked_pile(pid)
+		"swap_teammate":
+			res = engine.swap_with_teammate(pid, str(payload.get("my_card_id", "")), str(payload.get("mate_card_id", "")))
 	if res.get("success", false):
 		_broadcast_full_state()
 		_trigger_bot_if_needed()
@@ -284,8 +342,19 @@ func _on_peer_left(pid: int) -> void:
 		var lp: Dictionary = engine.find_player(pid)
 		if not lp.is_empty():
 			left_name = str(lp.get("name", left_name))
-	status_label.text = "%s left the match." % left_name
 	_spectating_players.erase(pid)
+	if engine != null and engine.team_2v2_active:
+		if Network.last_peer_leave_reason == "left":
+			status_label.text = "%s left the match (replaced by Bot)." % left_name
+			if Network.is_host() and not engine.is_game_over:
+				engine.convert_player_to_bot(pid)
+				_broadcast_full_state()
+				_trigger_bot_if_needed()
+		else:
+			status_label.text = "%s disconnected (waiting for reconnect)..." % left_name
+		_refresh_ui()
+		return
+	status_label.text = "%s left the match." % left_name
 	if Network.is_host() and engine != null and not engine.is_game_over:
 		engine.handle_player_abandon(pid)
 		_broadcast_full_state()
@@ -426,6 +495,7 @@ func _on_game_over(results: Array) -> void:
 	_reconnect_loop_active = false
 	_spectating_players.clear()
 	Network.local_is_spectator_chat = false
+	Network.local_is_team_2v2 = false
 	Network.last_game_results = results
 	Network.last_game_was_online = true
 	if Network.is_host():
@@ -487,9 +557,19 @@ func _submit_respond_trade(accept: bool, card_id: String = "") -> void:
 func _submit_return_trade() -> void:
 	_send_my_action({ "cmd": "return_trade" })
 
+func _submit_select_pile(pile_idx: int) -> void:
+	_send_my_action({ "cmd": "select_pile", "pile_idx": pile_idx })
+
+func _submit_skip_blocked_pile() -> void:
+	_send_my_action({ "cmd": "skip_blocked_pile" })
+
+func _submit_swap_teammate(my_card_id: String, mate_card_id: String) -> void:
+	_send_my_action({ "cmd": "swap_teammate", "my_card_id": my_card_id, "mate_card_id": mate_card_id })
+
 func _on_back_pressed() -> void:
 	_is_reconnecting = false
 	_reconnect_loop_active = false
 	Network.local_is_spectator_chat = false
+	Network.local_is_team_2v2 = false
 	Network.leave_room()
 	get_tree().change_scene_to_file("res://menu_online/OnlineMenu.tscn")

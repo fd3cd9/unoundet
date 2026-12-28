@@ -80,10 +80,26 @@ static func draw_market_replacement(engine: GameEngine, allow_plus4: bool = true
 	return draw_from_deck(engine, allow_plus4)
 
 static func reshuffle_discard_into_deck(engine: GameEngine) -> bool:
-	if engine.played_cards.size() <= 1:
-		return false
-	var top_card: Card = engine.played_cards.pop_back()
+	var keep_cards: Array = []
+	if engine.team_2v2_active:
+		keep_cards = Team2v2Rules.get_discard_keep_cards(engine)
+		if engine.played_cards.size() <= keep_cards.size():
+			return false
+	else:
+		if engine.played_cards.size() <= 1:
+			return false
+		keep_cards = [engine.played_cards.back()]
+
+	var keep_ids: Dictionary = {}
+	for kc in keep_cards:
+		if kc != null:
+			keep_ids[kc.id] = true
+
+	var kept_out: Array = []
 	for c in engine.played_cards:
+		if keep_ids.has(c.id):
+			kept_out.append(c)
+			continue
 		if c.clr == CardCatalog.CLR_PURPLE:
 			c.is_trade_locked = false
 			c.played_by = ""
@@ -97,7 +113,8 @@ static func reshuffle_discard_into_deck(engine: GameEngine) -> bool:
 		c.played_by = ""
 		engine.deck.append(c)
 	engine.played_cards.clear()
-	engine.played_cards.append(top_card)
+	for kc in kept_out:
+		engine.played_cards.append(kc)
 	if engine.deck.is_empty():
 		return false
 	shuffle_array(engine.deck)
@@ -193,6 +210,7 @@ static func set_start_card(engine: GameEngine) -> void:
 	if engine.current_card == null:
 		engine.current_card = draw_from_deck(engine)
 	engine.played_cards.append(engine.current_card)
+	engine.record_history_card(engine.current_card)
 
 static func flush_player_craft_to_discard(engine: GameEngine, player_id: int) -> void:
 	if not engine.player_craft_stacks.has(player_id):

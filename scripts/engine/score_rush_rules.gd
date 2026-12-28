@@ -75,9 +75,81 @@ static func award_score_rush_play(
 		engine.log_event("%s +%d pts (x%.1f, +%d Domination!)" % [p["name"], total_pts, mult, dom_bonus])
 
 	if engine.get_player_score(player_id) >= engine.settings.score_rush_target:
-		finish_score_rush_match(engine, player_id)
+		handle_player_reached_target(engine, player_id)
 		return true
 	return false
+
+static func handle_player_reached_target(engine: GameEngine, player_id: int) -> void:
+	if engine.is_game_over:
+		return
+	var p: Dictionary = engine.find_player(player_id)
+	if p.is_empty() or int(p.get("finished_rank", 0)) > 0:
+		return
+
+	if engine.is_first_out():
+		finish_score_rush_match(engine, player_id)
+		return
+
+	# Elimination format: this player finishes at next rank; remaining players keep playing.
+	engine.cancel_pending_trade_for_player(player_id)
+	if not engine.last_completed_trade.is_empty():
+		var ltf: int = int(engine.last_completed_trade.get("from_id", 0))
+		var ltt: int = int(engine.last_completed_trade.get("to_id", 0))
+		if ltf == player_id or ltt == player_id:
+			engine.last_completed_trade.clear()
+	if int(engine.pending_craft_choice.get("player_id", 0)) == player_id:
+		engine.pending_craft_choice.clear()
+	DeckCraftRules.flush_player_craft_to_discard(engine, player_id)
+	DeckCraftRules.flush_player_purple_hand_to_discard(engine, p)
+
+	var rank: int = engine.finished_players.size() + 1
+	p["finished_rank"] = rank
+	engine.finished_players.append(player_id)
+	engine.log_event("%s reached %d pts and finished #%d!" % [str(p.get("name", "Player")), engine.settings.score_rush_target, rank])
+
+	var active: Array = engine.get_active_players()
+	if active.size() <= 1:
+		finalize_elimination_match(engine)
+
+static func finalize_elimination_match(engine: GameEngine) -> void:
+	if engine.is_game_over:
+		return
+	engine.pending_trade.clear()
+	engine.last_completed_trade.clear()
+	engine.pending_craft_choice.clear()
+
+	# Place any remaining active players by score descending
+	var active: Array = engine.get_active_players()
+	active.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var sa: int = engine.get_player_score(int(a.get("id", 0)))
+		var sb: int = engine.get_player_score(int(b.get("id", 0)))
+		if sa != sb:
+			return sa > sb
+		return a.get("hand", []).size() < b.get("hand", []).size()
+	)
+	for pl in active:
+		var pid: int = int(pl.get("id", 0))
+		DeckCraftRules.flush_player_craft_to_discard(engine, pid)
+		DeckCraftRules.flush_player_purple_hand_to_discard(engine, pl)
+		pl["finished_rank"] = engine.finished_players.size() + 1
+		engine.finished_players.append(pid)
+
+	# Append abandoned players last (preserving score order among them)
+	var abandoned_list: Array = []
+	for pl in engine.players:
+		var pid: int = int(pl.get("id", 0))
+		if not (pid in engine.finished_players):
+			abandoned_list.append(pl)
+	abandoned_list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return engine.get_player_score(int(a.get("id", 0))) > engine.get_player_score(int(b.get("id", 0)))
+	)
+	for pl in abandoned_list:
+		var pid: int = int(pl.get("id", 0))
+		pl["finished_rank"] = engine.finished_players.size() + 1
+		engine.finished_players.append(pid)
+
+	engine.is_game_over = true
+	engine.emit_game_over()
 
 static func finish_score_rush_match(engine: GameEngine, winner_pid: int) -> void:
 	if engine.is_game_over:
@@ -127,7 +199,7 @@ static func handle_empty_hand(engine: GameEngine, player_dict: Dictionary) -> vo
 	record_score_event(engine, pid, str(player_dict.get("name", "")), empty_bonus, 0, 1.0, 0, empty_bonus, "empty_hand")
 	engine.log_event("%s emptied hand! +%d pts" % [player_dict["name"], empty_bonus])
 	if engine.get_player_score(pid) >= engine.settings.score_rush_target:
-		finish_score_rush_match(engine, pid)
+		handle_player_reached_target(engine, pid)
 		return
 	engine.uno_called.erase(pid)
 	DeckCraftRules.deal_hand_to_player(engine, player_dict)

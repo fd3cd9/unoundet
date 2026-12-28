@@ -24,11 +24,11 @@ func set_token_state(p_has_token: bool, p_cooldown: int = 0) -> void:
 
 func _update_tooltip() -> void:
 	if has_token:
-		tooltip_text = "Return Trade token ready (1/1)"
+		tooltip_text = tr("Return Trade token ready (1/1)")
 	elif cooldown > 0:
-		tooltip_text = "Return Trade token empty (%d of your turns to recharge, or accept a trade)" % cooldown
+		tooltip_text = tr("Return Trade token empty (%d of your turns to recharge, or accept a trade)") % cooldown
 	else:
-		tooltip_text = "Return Trade token empty"
+		tooltip_text = tr("Return Trade token empty")
 
 func _draw() -> void:
 	var c: Vector2 = size * 0.5

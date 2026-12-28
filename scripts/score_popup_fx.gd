@@ -49,20 +49,21 @@ static func spawn_popups_from_engine(
 		var sub_txt: String = ""
 		var main_col: Color = Color(0.45, 0.96, 0.65) if is_local else Color(0.75, 0.88, 1.0)
 
+		var you_label: String = TranslationServer.translate("YOU")
 		if source == "empty_hand":
-			main_txt = "%s +%d" % [pname if not is_local else "YOU", empty_hand]
-			sub_txt = "EMPTY HAND BONUS!"
+			main_txt = "%s +%d" % [pname if not is_local else you_label, empty_hand]
+			sub_txt = TranslationServer.translate("EMPTY HAND BONUS!")
 			main_col = Color(1.0, 0.88, 0.22)
 		else:
-			var prefix: String = "YOU" if is_local else pname
+			var prefix: String = you_label if is_local else pname
 			main_txt = "%s +%d" % [prefix, pts]
 			var tags: Array[String] = []
 			if source == "craft":
-				tags.append("CRAFT")
+				tags.append(TranslationServer.translate("CRAFT"))
 			if mult > 1.01:
 				tags.append("x%.1f" % mult)
 			if dom > 0:
-				tags.append("+%d DOMINATION!" % dom)
+				tags.append(TranslationServer.translate("+%d DOMINATION!") % dom)
 				main_col = Color(1.0, 0.62, 0.24)
 			sub_txt = "  |  ".join(tags)
 

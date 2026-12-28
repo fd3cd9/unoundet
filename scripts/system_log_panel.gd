@@ -5,6 +5,7 @@ const MAX_LINES := 5
 
 var _rich_lbl: RichTextLabel = null
 var _hdr_lbl: Label = null
+var _margin: MarginContainer = null
 var _regex: RegEx = null
 var _last_signature: String = ""
 
@@ -28,20 +29,20 @@ func _init() -> void:
 	add_theme_stylebox_override("panel", sb)
 
 	_regex = RegEx.new()
-	_regex.compile("(?<![A-Za-z0-9_])(Change Hands|Color Stack|Return Trade|Return token|blind trade|Match started!|finished #\\d+|UNO!|Reverse|Block|Wild|\\+8|\\+4|\\+2|Purple|Yellow|Green|Blue|Red|crafted|Craft|swapped|declined|restored!)(?![A-Za-z0-9_])")
+	_regex.compile("(?<![A-Za-z0-9_])(Change Hands|Color Stack|Return Trade|Return token|blind trade|Match started!|finished #\\d+|Team 1|Team 2|Ghost|UNO!|Reverse|Block|Wild|\\+8|\\+4|\\+2|Purple|Yellow|Green|Blue|Red|crafted|Craft|swapped|declined|restored!)(?![A-Za-z0-9_])")
 
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 12)
-	margin.add_theme_constant_override("margin_right", 12)
-	margin.add_theme_constant_override("margin_top", 8)
-	margin.add_theme_constant_override("margin_bottom", 8)
-	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(margin)
+	_margin = MarginContainer.new()
+	_margin.add_theme_constant_override("margin_left", 12)
+	_margin.add_theme_constant_override("margin_right", 12)
+	_margin.add_theme_constant_override("margin_top", 8)
+	_margin.add_theme_constant_override("margin_bottom", 8)
+	_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_margin)
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 4)
 	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin.add_child(vbox)
+	_margin.add_child(vbox)
 
 	_hdr_lbl = Label.new()
 	_hdr_lbl.text = tr("Events")
@@ -63,6 +64,24 @@ func _init() -> void:
 	_rich_lbl.add_theme_color_override("default_color", Color(0.84, 0.88, 0.94))
 	_rich_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_child(_rich_lbl)
+
+func set_embedded(embedded: bool) -> void:
+	if not embedded:
+		return
+	offset_left = 0.0
+	offset_top = 0.0
+	offset_right = 0.0
+	offset_bottom = 0.0
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	size_flags_vertical = Control.SIZE_EXPAND_FILL
+	custom_minimum_size = Vector2(0, 194)
+	var empty_sb := StyleBoxEmpty.new()
+	add_theme_stylebox_override("panel", empty_sb)
+	if _margin != null:
+		_margin.add_theme_constant_override("margin_left", 4)
+		_margin.add_theme_constant_override("margin_right", 4)
+		_margin.add_theme_constant_override("margin_top", 2)
+		_margin.add_theme_constant_override("margin_bottom", 2)
 
 func update_events(events: Array) -> void:
 	if _rich_lbl == null:
@@ -134,6 +153,12 @@ func _style_token(tok: String) -> String:
 			return "[color=#7dd3fc][u]%s[/u][/color]" % tok
 		"Craft", "crafted":
 			return "[color=#d8b4fe][b][u]%s[/u][/b][/color]" % tok
+		"Team 1":
+			return "[color=#38bdf8][b][u]Team 1[/u][/b][/color]"
+		"Team 2":
+			return "[color=#fb7185][b][u]Team 2[/u][/b][/color]"
+		"Ghost":
+			return "[color=#c084fc][b][u]Ghost[/u][/b][/color]"
 		"Match started!":
 			return "[color=#86efac][b]%s[/b][/color]" % tok
 		_:

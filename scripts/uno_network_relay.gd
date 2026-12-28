@@ -58,6 +58,9 @@ var _server_stats_received_for_match: bool = false
 
 var _chat: RelayChatState = RelayChatState.new()
 var local_is_spectator_chat: bool = false
+var local_is_team_2v2: bool = false
+var local_chat_channel: String = "team"
+var last_peer_leave_reason: String = ""
 var chat_history: Array:
 	get:
 		return _chat.history
@@ -90,20 +93,22 @@ func _ready() -> void:
 func get_chat_cooldown_remaining_msec() -> int:
 	return _chat.get_cooldown_remaining_msec()
 
-func send_chat_message(raw_text: String) -> bool:
+func send_chat_message(raw_text: String, channel_override: String = "") -> bool:
 	if not connected or room_code == "":
 		return false
 	var cleaned: String = _chat.prepare_outgoing(raw_text)
 	if cleaned == "":
 		return false
+	var chan: String = channel_override if channel_override != "" else (local_chat_channel if (local_is_team_2v2 and not local_is_spectator_chat) else "all")
 	send_packet({
 		"type": "chat",
-		"text": cleaned
+		"text": cleaned,
+		"channel": chan
 	})
 	return true
 
-func _push_chat_entry(sender_id: int, sender_name: String, text: String, is_system: bool, is_spectator: bool = false) -> void:
-	var entry := _chat.push_entry(sender_id, sender_name, text, is_system, player_id, is_spectator)
+func _push_chat_entry(sender_id: int, sender_name: String, text: String, is_system: bool, is_spectator: bool = false, is_team: bool = false) -> void:
+	var entry := _chat.push_entry(sender_id, sender_name, text, is_system, player_id, is_spectator, is_team)
 	if not entry.is_empty():
 		chat_message_received.emit(sender_id, sender_name, str(entry["text"]), is_system)
 
@@ -211,6 +216,9 @@ func _reset_room_fields() -> void:
 	player_stats.clear()
 	_server_stats_received_for_match = false
 	local_is_spectator_chat = false
+	local_is_team_2v2 = false
+	local_chat_channel = "team"
+	last_peer_leave_reason = ""
 	clear_chat_history()
 
 func connect_to_relay(url: String = "") -> void:
@@ -317,9 +325,12 @@ func broadcast_action(action_type: String, data: Dictionary = {}) -> void:
 		last_game_results.clear()
 		_server_stats_received_for_match = false
 		local_is_spectator_chat = false
+		local_chat_channel = "team"
 		set_active_match(room_code, true)
 	elif action_type == "return_to_lobby":
 		local_is_spectator_chat = false
+		local_is_team_2v2 = false
+		local_chat_channel = "team"
 		clear_active_match()
 	send_packet({
 		"type": "relay",
@@ -459,8 +470,9 @@ func handle_incoming_packet(data: Dictionary) -> void:
 				sname = "Player"
 			var ctext: String = str(data.get("text", "")).strip_edges()
 			var is_spec: bool = bool(data.get("spectator", false))
+			var is_team: bool = bool(data.get("team_msg", false))
 			if ctext != "":
-				_push_chat_entry(sid, sname, ctext, false, is_spec)
+				_push_chat_entry(sid, sname, ctext, false, is_spec, is_team)
 		"stats_updated":
 			_server_stats_received_for_match = true
 			host_id = int(data.get("hostId", host_id))
@@ -478,6 +490,7 @@ func handle_incoming_packet(data: Dictionary) -> void:
 			peers_updated.emit(peers, host_id)
 		"player_left":
 			var pid: int = int(data.get("playerId", 0))
+			last_peer_leave_reason = str(data.get("reason", "left"))
 			host_id = int(data.get("hostId", host_id))
 			peers = _parse_peers(data.get("peers", []))
 			_check_host_promotion(data)
@@ -517,9 +530,12 @@ func handle_incoming_packet(data: Dictionary) -> void:
 				last_game_results.clear()
 				_server_stats_received_for_match = false
 				local_is_spectator_chat = false
+				local_chat_channel = "team"
 				set_active_match(room_code, true)
 			elif action == "return_to_lobby":
 				local_is_spectator_chat = false
+				local_is_team_2v2 = false
+				local_chat_channel = "team"
 				clear_active_match()
 			elif action == "sync_state":
 				var raw_payload: Variant = data.get("payload", {})

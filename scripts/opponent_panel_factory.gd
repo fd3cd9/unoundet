@@ -37,7 +37,7 @@ class HandStripControl:
 		var overflow_txt: String = "+%d" % overflow if overflow > 0 else ""
 		var overflow_w: float = (font.get_string_size(overflow_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, font_sz).x + 6.0) if overflow > 0 else 0.0
 
-		var uno_txt: String = "UNO!"
+		var uno_txt: String = TranslationServer.translate("UNO!")
 		var uno_w: float = (font.get_string_size(uno_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, font_sz).x + 8.0) if is_uno else 0.0
 
 		var cards_area_w: float = max_w - overflow_w - uno_w
@@ -107,7 +107,10 @@ static func create_opponent_panel(
 	has_trade_token: bool = true,
 	token_cooldown: int = 0,
 	score_info: Dictionary = {},
-	is_watched: bool = false
+	is_watched: bool = false,
+	team_badge: String = "",
+	is_teammate: bool = false,
+	is_ghost: bool = false
 ) -> PanelContainer:
 	_ensure_styles()
 
@@ -119,13 +122,23 @@ static func create_opponent_panel(
 	var sb := StyleBoxFlat.new()
 	if is_turn:
 		sb.bg_color = Color(0.24, 0.21, 0.08, 0.95)
-		sb.border_color = Color(0.76, 0.52, 1.0, 1.0) if is_watched else Color(1.0, 0.85, 0.18, 1.0)
+		sb.border_color = Color(0.76, 0.52, 1.0, 1.0) if is_watched else (Color(0.32, 0.94, 0.76, 1.0) if is_teammate else Color(1.0, 0.85, 0.18, 1.0))
 		sb.set_border_width_all(5)
 		sb.set_corner_radius_all(12)
 	elif is_watched:
 		sb.bg_color = Color(0.18, 0.13, 0.26, 0.94)
 		sb.border_color = Color(0.74, 0.50, 1.0, 0.98)
 		sb.set_border_width_all(4)
+		sb.set_corner_radius_all(12)
+	elif is_ghost:
+		sb.bg_color = Color(0.15, 0.12, 0.24, 0.82)
+		sb.border_color = Color(0.62, 0.48, 0.96, 0.80)
+		sb.set_border_width_all(3)
+		sb.set_corner_radius_all(12)
+	elif is_teammate:
+		sb.bg_color = Color(0.08, 0.17, 0.16, 0.88)
+		sb.border_color = Color(0.28, 0.82, 0.68, 0.85)
+		sb.set_border_width_all(3)
 		sb.set_corner_radius_all(12)
 	else:
 		sb.bg_color = Color(0.12, 0.14, 0.18, 0.85)
@@ -150,9 +163,9 @@ static func create_opponent_panel(
 
 	var finished_rank: int = int(p.get("finished_rank", 0))
 	var rank_str: String = " (#%d)" % finished_rank if finished_rank > 0 else ""
-	var bot_str: String = " [Bot]" if bool(p.get("is_bot", false)) else ""
-	var active_str: String = " [TURN]" if is_turn else ""
-	var offline_str: String = " [Offline]" if is_offline_peer else ""
+	var bot_str: String = " " + TranslationServer.translate("[Bot]") if bool(p.get("is_bot", false)) else ""
+	var active_str: String = " " + TranslationServer.translate("[TURN]") if is_turn else ""
+	var offline_str: String = " " + TranslationServer.translate("[Offline]") if is_offline_peer else ""
 
 	var header_row := HBoxContainer.new()
 	header_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -161,9 +174,10 @@ static func create_opponent_panel(
 	vbox.add_child(header_row)
 
 	var name_lbl := Label.new()
-	name_lbl.text = "%s%s%s%s%s" % [str(p.get("name", "Player")), bot_str, active_str, offline_str, rank_str]
+	var badge_str: String = (" " + team_badge) if team_badge != "" else ""
+	name_lbl.text = "%s%s%s%s%s%s" % [str(p.get("name", "Player")), badge_str, bot_str, active_str, offline_str, rank_str]
 	name_lbl.add_theme_font_size_override("font_size", 20 if (show_craft_info or show_score) else 23)
-	name_lbl.add_theme_color_override("font_color", Color(1.0, 0.95, 0.6) if is_turn else Color.WHITE)
+	name_lbl.add_theme_color_override("font_color", Color(1.0, 0.95, 0.6) if is_turn else (Color(0.84, 0.76, 1.0) if is_ghost else (Color(0.45, 0.95, 0.80) if is_teammate else Color.WHITE)))
 	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_lbl.clip_text = true
@@ -188,7 +202,7 @@ static func create_opponent_panel(
 		vbox.add_child(score_row)
 
 		var sc_lbl := Label.new()
-		sc_lbl.text = "%d / %d pts" % [score_val, target_val]
+		sc_lbl.text = TranslationServer.translate("%d / %d pts") % [score_val, target_val]
 		sc_lbl.add_theme_font_size_override("font_size", 18)
 		sc_lbl.add_theme_color_override("font_color", Color(0.78, 0.94, 1.0))
 		sc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -203,7 +217,7 @@ static func create_opponent_panel(
 
 		if dom_streak >= 1:
 			var dom_lbl := Label.new()
-			dom_lbl.text = "DOM x%d" % dom_streak
+			dom_lbl.text = TranslationServer.translate("DOM x%d") % dom_streak
 			dom_lbl.add_theme_font_size_override("font_size", 15)
 			dom_lbl.add_theme_color_override("font_color", Color(1.0, 0.65, 0.25))
 			dom_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -211,7 +225,7 @@ static func create_opponent_panel(
 
 	if finished_rank > 0:
 		var fin_lbl := Label.new()
-		fin_lbl.text = "Finished #%d" % finished_rank
+		fin_lbl.text = TranslationServer.translate("Finished #%d") % finished_rank
 		fin_lbl.add_theme_font_size_override("font_size", 20)
 		fin_lbl.add_theme_color_override("font_color", Color(0.75, 0.85, 0.96, 0.9))
 		fin_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

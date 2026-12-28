@@ -131,7 +131,7 @@ func _build_ui() -> void:
 	margin.add_child(vbox)
 
 	_title_lbl = Label.new()
-	_title_lbl.text = "Blind Trade"
+	_title_lbl.text = tr("Blind Trade")
 	_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title_lbl.clip_text = true
 	_title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -159,7 +159,7 @@ func _build_ui() -> void:
 	_swap_row.add_child(from_col)
 
 	var gave_lbl := Label.new()
-	gave_lbl.text = "Gave"
+	gave_lbl.text = tr("Gave")
 	gave_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	gave_lbl.add_theme_font_size_override("font_size", 14)
 	gave_lbl.add_theme_color_override("font_color", Color(0.72, 0.78, 0.88))
@@ -186,7 +186,7 @@ func _build_ui() -> void:
 	_swap_row.add_child(to_col)
 
 	var got_lbl := Label.new()
-	got_lbl.text = "Got"
+	got_lbl.text = tr("Got")
 	got_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	got_lbl.add_theme_font_size_override("font_size", 14)
 	got_lbl.add_theme_color_override("font_color", Color(0.98, 0.88, 0.45))
@@ -217,7 +217,7 @@ func _build_ui() -> void:
 	rsb.set_corner_radius_all(8)
 	_returned_stamp.add_theme_stylebox_override("panel", rsb)
 	var stamp_lbl := Label.new()
-	stamp_lbl.text = "RETURNED"
+	stamp_lbl.text = tr("RETURNED")
 	stamp_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	stamp_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	stamp_lbl.add_theme_font_size_override("font_size", 17)
@@ -244,7 +244,7 @@ func _build_ui() -> void:
 	bhbox.add_child(_btn_badge)
 
 	_btn_lbl = Label.new()
-	_btn_lbl.text = "Return trade"
+	_btn_lbl.text = tr("Return trade")
 	_btn_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_btn_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_btn_lbl.add_theme_font_size_override("font_size", 20)
@@ -283,8 +283,8 @@ func sync_state(engine: GameEngine, my_id: int, can_interact: bool) -> void:
 	var target_name: String = str(lt.get("to_name", ""))
 	if target_name == "":
 		var tp: Dictionary = engine.find_player(to_id)
-		target_name = str(tp.get("name", "Opponent")) if not tp.is_empty() else "Opponent"
-	_title_lbl.text = ("Returned: %s" % target_name) if returned else ("Swapped with %s" % target_name)
+		target_name = str(tp.get("name", tr("Opponent"))) if not tp.is_empty() else tr("Opponent")
+	_title_lbl.text = (tr("Returned: %s") % target_name) if returned else (tr("Swapped with %s") % target_name)
 
 	_apply_returned_state(returned)
 
@@ -348,7 +348,7 @@ func _update_button_state(can_ret: bool, returned: bool, has_tok: bool, tok_cd: 
 		_return_btn.add_theme_stylebox_override("hover", _btn_sb_hover)
 		_return_btn.add_theme_stylebox_override("pressed", _btn_sb_hover)
 		_btn_badge.set_token_state(true, 0)
-		_btn_lbl.text = "Return trade"
+		_btn_lbl.text = tr("Return trade")
 		_btn_lbl.add_theme_color_override("font_color", Color.WHITE)
 	else:
 		_return_btn.add_theme_stylebox_override("normal", _btn_sb_disabled)
@@ -357,13 +357,13 @@ func _update_button_state(can_ret: bool, returned: bool, has_tok: bool, tok_cd: 
 		_return_btn.add_theme_stylebox_override("disabled", _btn_sb_disabled)
 		_btn_badge.set_token_state(has_tok, tok_cd)
 		if returned:
-			_btn_lbl.text = "Returned"
+			_btn_lbl.text = tr("Returned")
 			_btn_lbl.add_theme_color_override("font_color", Color(0.95, 0.62, 0.64))
 		elif not has_tok and tok_cd > 0:
-			_btn_lbl.text = "Cooldown: %dt" % tok_cd
+			_btn_lbl.text = tr("Cooldown: %dt") % tok_cd
 			_btn_lbl.add_theme_color_override("font_color", Color(0.68, 0.74, 0.84))
 		else:
-			_btn_lbl.text = "Return locked"
+			_btn_lbl.text = tr("Return locked")
 			_btn_lbl.add_theme_color_override("font_color", Color(0.68, 0.74, 0.84))
 
 func _animate_show() -> void:

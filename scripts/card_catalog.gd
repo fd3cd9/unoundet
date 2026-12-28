@@ -113,7 +113,11 @@ static func is_wild_free_play(weight: int) -> bool:
 static func is_penalty_weight(weight: int) -> bool:
 	return weight == W_PLUS2 or weight == W_PLUS4 or weight == W_PLUS8
 
-static func can_counter_penalty(pending_penalty: int, card_weight: int) -> bool:
+static func can_counter_penalty(pending_penalty: int, card_weight: int, allow_escalation: bool = true) -> bool:
+	if not is_penalty_weight(pending_penalty):
+		return false
+	if not allow_escalation:
+		return card_weight == pending_penalty
 	match pending_penalty:
 		W_PLUS2:
 			return card_weight == W_PLUS2 or card_weight == W_PLUS4 or card_weight == W_PLUS8

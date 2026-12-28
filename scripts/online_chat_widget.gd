@@ -8,7 +8,10 @@ var _history_label: RichTextLabel
 var _input_line: LineEdit
 var _send_btn: Button
 var _title_lbl: Label
+var _chan_btn: Button
 var _last_spec_mode: bool = false
+var _last_team_mode: bool = false
+var _last_chan: String = "team"
 
 var _sb_toggle_normal: StyleBoxFlat
 var _sb_toggle_unread: StyleBoxFlat
@@ -133,6 +136,16 @@ func _build_ui() -> void:
 	_title_lbl.add_theme_color_override("font_color", Color(0.85, 0.90, 0.98))
 	header.add_child(_title_lbl)
 
+	_chan_btn = Button.new()
+	_chan_btn.text = tr("TEAM")
+	_chan_btn.custom_minimum_size = Vector2(90, 38)
+	_chan_btn.focus_mode = Control.FOCUS_NONE
+	_chan_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_chan_btn.add_theme_font_size_override("font_size", 18)
+	_chan_btn.visible = false
+	_chan_btn.pressed.connect(_on_chan_toggle_pressed)
+	header.add_child(_chan_btn)
+
 	var close_btn := Button.new()
 	close_btn.text = "X"
 	close_btn.custom_minimum_size = Vector2(44, 38)
@@ -194,12 +207,16 @@ func _process(_delta: float) -> void:
 		if rem_ms > 0:
 			want_disabled = true
 			want_text = "%.1fs" % (float(rem_ms) / 1000.0)
-	if _last_spec_mode != Network.local_is_spectator_chat:
+	if _last_spec_mode != Network.local_is_spectator_chat or _last_team_mode != Network.local_is_team_2v2 or _last_chan != Network.local_chat_channel:
 		_refresh_input_enabled()
 	if _send_btn.disabled != want_disabled:
 		_send_btn.disabled = want_disabled
 	if _send_btn.text != want_text:
 		_send_btn.text = want_text
+
+func _on_chan_toggle_pressed() -> void:
+	Network.local_chat_channel = "all" if Network.local_chat_channel == "team" else "team"
+	_refresh_input_enabled()
 
 func _on_toggle_pressed() -> void:
 	_sync_panel_visibility(not _panel.visible)
@@ -241,18 +258,40 @@ func _refresh_toggle_button() -> void:
 func _refresh_input_enabled() -> void:
 	var in_room: bool = Network.connected and Network.room_code != ""
 	var is_spec: bool = in_room and Network.local_is_spectator_chat
+	var show_team_toggle: bool = in_room and Network.local_is_team_2v2 and not is_spec
 	_last_spec_mode = Network.local_is_spectator_chat
+	_last_team_mode = Network.local_is_team_2v2
+	_last_chan = Network.local_chat_channel
 	_input_line.editable = in_room
+	if _chan_btn != null:
+		_chan_btn.visible = show_team_toggle
+		if show_team_toggle:
+			var is_team_ch: bool = (Network.local_chat_channel == "team")
+			_chan_btn.text = tr("TEAM") if is_team_ch else tr("ALL")
+			var csb := StyleBoxFlat.new()
+			csb.bg_color = Color(0.08, 0.34, 0.28, 0.96) if is_team_ch else Color(0.18, 0.24, 0.34, 0.96)
+			csb.border_color = Color(0.30, 0.90, 0.72, 0.96) if is_team_ch else Color(0.50, 0.64, 0.86, 0.90)
+			csb.set_border_width_all(2)
+			csb.set_corner_radius_all(8)
+			_chan_btn.add_theme_stylebox_override("normal", csb)
+			_chan_btn.add_theme_stylebox_override("hover", csb)
+			_chan_btn.add_theme_stylebox_override("pressed", csb)
+			_chan_btn.add_theme_color_override("font_color", Color(0.45, 0.98, 0.82) if is_team_ch else Color(0.88, 0.92, 0.98))
 	if not in_room:
 		_input_line.placeholder_text = tr("Join a room to chat...")
 	elif is_spec:
 		_input_line.placeholder_text = tr("Message spectators only...")
+	elif show_team_toggle and Network.local_chat_channel == "team":
+		_input_line.placeholder_text = tr("Message teammate only...")
 	else:
 		_input_line.placeholder_text = tr("Type message...")
 	if _title_lbl != null:
 		if is_spec:
 			_title_lbl.text = tr("Room Chat [Spectators]")
 			_title_lbl.add_theme_color_override("font_color", Color(0.82, 0.68, 1.0))
+		elif show_team_toggle and Network.local_chat_channel == "team":
+			_title_lbl.text = tr("Room Chat [TEAM]")
+			_title_lbl.add_theme_color_override("font_color", Color(0.38, 0.95, 0.78))
 		else:
 			_title_lbl.text = tr("Room Chat")
 			_title_lbl.add_theme_color_override("font_color", Color(0.85, 0.90, 0.98))
@@ -267,15 +306,16 @@ func _refresh_history() -> void:
 			continue
 		var is_sys: bool = bool(entry.get("is_system", false))
 		var is_spec: bool = bool(entry.get("is_spectator", false))
+		var is_team: bool = bool(entry.get("is_team", false))
 		var msg_txt: String = _escape_bbcode(str(entry.get("text", "")))
 		if is_sys:
 			lines.append("[color=#94a3b8][i]* %s[/i][/color]" % msg_txt)
 		else:
 			var sid: int = int(entry.get("sender_id", 0))
 			var sname: String = _escape_bbcode(str(entry.get("sender_name", "Player")))
-			var name_hex: String = "#facc15" if sid == Network.player_id else ("#c084fc" if is_spec else "#60a5fa")
-			var spec_tag: String = "[color=#c084fc][b][SPEC][/b][/color] " if is_spec else ""
-			lines.append("%s[color=%s][b]%s:[/b][/color] %s" % [spec_tag, name_hex, sname, msg_txt])
+			var name_hex: String = "#facc15" if sid == Network.player_id else ("#c084fc" if is_spec else ("#34d399" if is_team else "#60a5fa"))
+			var tag: String = "[color=#c084fc][b][SPEC][/b][/color] " if is_spec else ("[color=#34d399][b][TEAM][/b][/color] " if is_team else "")
+			lines.append("%s[color=%s][b]%s:[/b][/color] %s" % [tag, name_hex, sname, msg_txt])
 	_history_label.text = "\n".join(lines)
 	call_deferred("_scroll_to_bottom")
 

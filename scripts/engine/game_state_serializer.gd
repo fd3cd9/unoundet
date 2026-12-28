@@ -52,12 +52,58 @@ static func _deserialize_int_array_map(raw_val: Variant, target: Dictionary) -> 
 				arr.append(int(tid))
 			target[int(k)] = arr
 
+static func _serialize_team_piles(piles: Array) -> Array:
+	var out: Array = []
+	for pile in piles:
+		var cc: Card = pile.get("current_card", null)
+		var hist_out: Array = []
+		var raw_hist: Array = pile.get("card_history", [])
+		var h_start: int = maxi(0, raw_hist.size() - GameEngine.MAX_CARD_HISTORY)
+		for i in range(h_start, raw_hist.size()):
+			hist_out.append(raw_hist[i].to_dict())
+		out.append({
+			"current_card": cc.to_dict() if cc != null else null,
+			"last_player_id": int(pile.get("last_player_id", 0)),
+			"last_player_name": str(pile.get("last_player_name", "")),
+			"penalty_target_id": int(pile.get("penalty_target_id", 0)),
+			"pending_penalty_type": int(pile.get("pending_penalty_type", 0)),
+			"stacked_penalty_count": int(pile.get("stacked_penalty_count", 0)),
+			"plus_two_taken": int(pile.get("plus_two_taken", 0)),
+			"blocked": bool(pile.get("blocked", false)),
+			"card_history": hist_out
+		})
+	return out
+
+static func _deserialize_team_piles(raw_piles: Variant) -> Array:
+	var out: Array = []
+	if typeof(raw_piles) != TYPE_ARRAY:
+		return out
+	for rp in raw_piles:
+		if typeof(rp) != TYPE_DICTIONARY:
+			continue
+		var cc_raw = rp.get("current_card", null)
+		out.append({
+			"current_card": Card.from_dict(cc_raw) if cc_raw != null else null,
+			"last_player_id": int(rp.get("last_player_id", 0)),
+			"last_player_name": str(rp.get("last_player_name", "")),
+			"penalty_target_id": int(rp.get("penalty_target_id", 0)),
+			"pending_penalty_type": int(rp.get("pending_penalty_type", 0)),
+			"stacked_penalty_count": int(rp.get("stacked_penalty_count", 0)),
+			"plus_two_taken": int(rp.get("plus_two_taken", 0)),
+			"blocked": bool(rp.get("blocked", false)),
+			"card_history": _dicts_to_cards(rp.get("card_history", []))
+		})
+	return out
+
 static func _build_state_dict(engine: GameEngine, target_player_id: int, full_host_state: bool, reveal_all_hands: bool = false) -> Dictionary:
+	var target_team: int = engine.get_player_team(target_player_id) if (engine.team_2v2_active and target_player_id > 0) else 0
 	var players_data: Array = []
 	for p in engine.players:
 		var pid: int = int(p["id"])
+		var p_team: int = int(p.get("team", 0))
 		var hand_data: Array = []
-		if full_host_state or reveal_all_hands or pid == target_player_id:
+		var is_teammate: bool = (engine.team_2v2_active and target_team != 0 and p_team == target_team)
+		if full_host_state or reveal_all_hands or pid == target_player_id or is_teammate:
 			hand_data = _cards_to_dicts(p["hand"])
 		else:
 			for c in p["hand"]:
@@ -72,13 +118,14 @@ static func _build_state_dict(engine: GameEngine, target_player_id: int, full_ho
 			"name": p["name"],
 			"is_bot": p["is_bot"],
 			"finished_rank": p["finished_rank"],
+			"team": p_team,
 			"hand": hand_data
 		})
 
 	var history_data: Array = []
-	var start_idx: int = maxi(0, engine.played_cards.size() - 10)
-	for i in range(start_idx, engine.played_cards.size()):
-		history_data.append(engine.played_cards[i].to_dict())
+	var start_idx: int = maxi(0, engine.card_history.size() - GameEngine.MAX_CARD_HISTORY)
+	for i in range(start_idx, engine.card_history.size()):
+		history_data.append(engine.card_history[i].to_dict())
 
 	var craft_stacks_out: Dictionary = {}
 	for k in engine.player_craft_stacks:
@@ -143,6 +190,7 @@ static func _build_state_dict(engine: GameEngine, target_player_id: int, full_ho
 		"current_card": engine.current_card.to_dict() if engine.current_card != null else null,
 		"table_cards": _cards_to_dicts(engine.table_cards),
 		"recent_played_cards": history_data,
+		"card_history": history_data,
 		"turn_index": engine.turn_index,
 		"direction": engine.direction,
 		"pending_penalty_type": engine.pending_penalty_type,
@@ -167,6 +215,18 @@ static func _build_state_dict(engine: GameEngine, target_player_id: int, full_ho
 		"recent_score_events": engine.recent_score_events.duplicate(true),
 		"opening_draft_active": engine.opening_draft_active,
 		"opening_draft_queue": engine.opening_draft_queue.duplicate(),
+		"team_2v2_active": engine.team_2v2_active,
+		"team_2v2_collapsed_to_1v1": engine.team_2v2_collapsed_to_1v1,
+		"team_piles": _serialize_team_piles(engine.team_piles),
+		"team_turn_team": engine.team_turn_team,
+		"team_turn_queue": engine.team_turn_queue.duplicate(),
+		"team_turn_used_piles": engine.team_turn_used_piles.duplicate(),
+		"team_captain_idx": _serialize_int_map(engine.team_captain_idx),
+		"team_rosters": _serialize_array_map(engine.team_rosters),
+		"team_selected_pile": _serialize_int_map(engine.team_selected_pile),
+		"team_swap_used_this_turn": engine.team_swap_used_this_turn,
+		"ghost_players": _serialize_bool_map(engine.ghost_players),
+		"team_active_pile_idx": engine.team_active_pile_idx,
 		"finished_players": engine.finished_players,
 		"is_game_over": engine.is_game_over,
 		"uno_called": _serialize_bool_map(engine.uno_called),
@@ -211,6 +271,23 @@ static func apply_state_dict(engine: GameEngine, dict: Dictionary) -> void:
 	engine.opening_draft_queue.clear()
 	for qpid in dict.get("opening_draft_queue", []):
 		engine.opening_draft_queue.append(int(qpid))
+
+	engine.team_2v2_active = bool(dict.get("team_2v2_active", false))
+	engine.team_2v2_collapsed_to_1v1 = bool(dict.get("team_2v2_collapsed_to_1v1", false))
+	engine.team_piles = _deserialize_team_piles(dict.get("team_piles", []))
+	engine.team_turn_team = int(dict.get("team_turn_team", 1))
+	engine.team_turn_queue.clear()
+	for tqpid in dict.get("team_turn_queue", []):
+		engine.team_turn_queue.append(int(tqpid))
+	engine.team_turn_used_piles.clear()
+	for tup in dict.get("team_turn_used_piles", []):
+		engine.team_turn_used_piles.append(int(tup))
+	_deserialize_int_map(dict.get("team_captain_idx", { "1": 0, "2": 0 }), engine.team_captain_idx)
+	_deserialize_int_array_map(dict.get("team_rosters", { "1": [], "2": [] }), engine.team_rosters)
+	_deserialize_int_map(dict.get("team_selected_pile", {}), engine.team_selected_pile)
+	engine.team_swap_used_this_turn = bool(dict.get("team_swap_used_this_turn", false))
+	_deserialize_bool_map(dict.get("ghost_players", {}), engine.ghost_players)
+	engine.team_active_pile_idx = int(dict.get("team_active_pile_idx", 0))
 
 	_deserialize_int_map(dict.get("scores", {}), engine.scores)
 	_deserialize_int_map(dict.get("combo_steps", {}), engine.combo_steps)
@@ -291,6 +368,7 @@ static func apply_state_dict(engine: GameEngine, dict: Dictionary) -> void:
 
 	engine.table_cards = _dicts_to_cards(dict.get("table_cards", []))
 	engine.played_cards = _dicts_to_cards(dict.get("played_cards", dict.get("recent_played_cards", [])))
+	engine.card_history = _dicts_to_cards(dict.get("card_history", dict.get("recent_played_cards", [])))
 
 	if dict.has("deck"):
 		engine.deck = _dicts_to_cards(dict.get("deck", []))
@@ -306,6 +384,7 @@ static func apply_state_dict(engine: GameEngine, dict: Dictionary) -> void:
 			"name": str(p_dict.get("name", "")),
 			"is_bot": bool(p_dict.get("is_bot", false)),
 			"finished_rank": int(p_dict.get("finished_rank", 0)),
+			"team": int(p_dict.get("team", 0)),
 			"hand": _dicts_to_cards(p_dict.get("hand", []))
 		})
 

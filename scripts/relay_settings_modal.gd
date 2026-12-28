@@ -140,7 +140,7 @@ func _build_ui() -> void:
 	vbox.add_child(helper_row)
 
 	var paste_btn := Button.new()
-	paste_btn.text = "Paste URL"
+	paste_btn.text = tr("Paste URL")
 	paste_btn.custom_minimum_size = Vector2(166, 54)
 	paste_btn.focus_mode = Control.FOCUS_NONE
 	paste_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -148,7 +148,7 @@ func _build_ui() -> void:
 	helper_row.add_child(paste_btn)
 
 	var default_btn := Button.new()
-	default_btn.text = "Use Default"
+	default_btn.text = tr("Use Default")
 	default_btn.custom_minimum_size = Vector2(180, 54)
 	default_btn.focus_mode = Control.FOCUS_NONE
 	default_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -177,7 +177,7 @@ func _build_ui() -> void:
 	vbox.add_child(footer)
 
 	var cancel_btn := Button.new()
-	cancel_btn.text = "Cancel"
+	cancel_btn.text = tr("Cancel")
 	cancel_btn.custom_minimum_size = Vector2(160, 60)
 	cancel_btn.focus_mode = Control.FOCUS_NONE
 	cancel_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -185,7 +185,7 @@ func _build_ui() -> void:
 	footer.add_child(cancel_btn)
 
 	var save_btn := Button.new()
-	save_btn.text = "Save"
+	save_btn.text = tr("Save")
 	save_btn.custom_minimum_size = Vector2(190, 60)
 	save_btn.focus_mode = Control.FOCUS_NONE
 	save_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -213,10 +213,10 @@ func open_with_url(current_url: String) -> void:
 	_error_lbl.visible = false
 	_error_lbl.text = ""
 	if Network.connected and Network.connected_url != "":
-		_conn_lbl.text = "Status: Connected to %s" % Network.connected_url
+		_conn_lbl.text = tr("Status: Connected to %s") % Network.connected_url
 		_conn_lbl.add_theme_color_override("font_color", Color(0.50, 0.92, 0.64))
 	else:
-		_conn_lbl.text = "Status: Not connected (connects automatically on Create/Join)"
+		_conn_lbl.text = tr("Status: Not connected (connects automatically on Create/Join)")
 		_conn_lbl.add_theme_color_override("font_color", Color(0.72, 0.80, 0.90))
 	visible = true
 

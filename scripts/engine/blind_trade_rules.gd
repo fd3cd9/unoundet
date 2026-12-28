@@ -4,6 +4,13 @@ extends RefCounted
 static func can_offer_trade_to(engine: GameEngine, from_id: int, to_id: int) -> bool:
 	if to_id == from_id:
 		return false
+	if engine.team_2v2_active:
+		if engine.is_ghost_player(from_id) or engine.is_ghost_player(to_id):
+			return false
+		var from_team: int = engine.get_player_team(from_id)
+		var to_team: int = engine.get_player_team(to_id)
+		if from_team != 0 and from_team == to_team:
+			return false
 	var target: Dictionary = engine.find_player(to_id)
 	if target.is_empty() or int(target.get("finished_rank", 0)) > 0:
 		return false
@@ -20,6 +27,8 @@ static func can_offer_trade_to(engine: GameEngine, from_id: int, to_id: int) -> 
 
 static func can_offer_any_trade(engine: GameEngine, player_id: int) -> bool:
 	if not engine.settings.enable_blind_trade or engine.is_game_over or not engine.pending_craft_choice.is_empty():
+		return false
+	if engine.team_2v2_active and engine.is_ghost_player(player_id):
 		return false
 	var me: Dictionary = engine.find_player(player_id)
 	if me.is_empty() or int(me.get("finished_rank", 0)) > 0:
@@ -69,6 +78,13 @@ static func request_trade(engine: GameEngine, from_id: int, to_id: int, card_id:
 		return {"success": false, "reason": "Player not found"}
 	if from_id == to_id:
 		return {"success": false, "reason": "Cannot trade with yourself"}
+	if engine.team_2v2_active:
+		if engine.is_ghost_player(from_id) or engine.is_ghost_player(to_id):
+			return {"success": false, "reason": "Ghosts cannot participate in blind trades"}
+		var from_team: int = engine.get_player_team(from_id)
+		var to_team: int = engine.get_player_team(to_id)
+		if from_team != 0 and from_team == to_team:
+			return {"success": false, "reason": "Use Swap with Teammate for your ally"}
 	if target["finished_rank"] > 0:
 		return {"success": false, "reason": "Target player already finished"}
 

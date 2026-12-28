@@ -46,6 +46,7 @@ var _system_log_panel: SystemLogPanel = null
 var _purple_counter_refs: Dictionary = {}
 var _local_token_refs: Dictionary = {}
 var _local_score_refs: Dictionary = {}
+var _score_leaderboard_refs: Dictionary = {}
 var _turn_pulse_tween: Tween = null
 var _turn_pulse_active: bool = false
 var _turn_focus_fx: TurnFocusFx = null
@@ -61,6 +62,10 @@ var _spectator_bar: SpectatorBar = null
 var _is_spectating: bool = false
 var _spectate_target_id: int = 0
 var _history_drawer: HistoryDrawer = null
+var _team_2v2_ui: Team2v2BoardUi = null
+var _team_swap_mode: bool = false
+var _swap_selected_my_cid: String = ""
+var _swap_selected_mate_cid: String = ""
 
 func _init_match_board() -> void:
 	$ColorPicker/RedButton.pressed.connect(func(): _on_color_chosen(CardCatalog.CLR_RED))
@@ -140,9 +145,7 @@ func _init_match_board() -> void:
 	add_child(_spectator_bar)
 
 	_system_log_panel = SystemLogPanel.new()
-	add_child(_system_log_panel)
-
-	_history_drawer = HistoryDrawer.wrap_scroll_history(self, scroll_history)
+	_history_drawer = HistoryDrawer.wrap_scroll_history(self, scroll_history, _system_log_panel)
 
 	_purple_counter_refs = TableHudBadges.create_purple_counter_panel()
 	add_child(_purple_counter_refs["panel"])
@@ -153,12 +156,22 @@ func _init_match_board() -> void:
 	_local_score_refs = TableHudBadges.create_local_score_panel()
 	add_child(_local_score_refs["panel"])
 
+	_score_leaderboard_refs = TableHudBadges.create_score_leaderboard_panel()
+	add_child(_score_leaderboard_refs["panel"])
+
 	_trade_result_panel = TradeResultPanel.new(hand_scroll)
 	_trade_result_panel.return_trade_pressed.connect(_on_return_trade_pressed)
 	add_child(_trade_result_panel)
 
 	_hand_animator = HandAnimator.new(self, hand_scroll, 12)
 	_market_animator = MarketAnimator.new(self, $Containers, table_container, 11)
+
+	_team_2v2_ui = Team2v2BoardUi.new()
+	_team_2v2_ui.pile_clicked.connect(_on_team_pile_clicked)
+	_team_2v2_ui.skip_blocked_pressed.connect(_on_team_skip_blocked_pressed)
+	_team_2v2_ui.swap_toggle_pressed.connect(_on_team_swap_toggle_pressed)
+	_team_2v2_ui.teammate_card_clicked.connect(_on_teammate_swap_card_clicked)
+	add_child(_team_2v2_ui)
 
 func _get_local_player_id() -> int:
 	return 1
@@ -220,6 +233,15 @@ func _submit_respond_trade(_accept: bool, _card_id: String = "") -> void:
 func _submit_return_trade() -> void:
 	pass
 
+func _submit_select_pile(_pile_idx: int) -> void:
+	pass
+
+func _submit_skip_blocked_pile() -> void:
+	pass
+
+func _submit_swap_teammate(_my_card_id: String, _mate_card_id: String) -> void:
+	pass
+
 func _on_back_pressed() -> void:
 	pass
 
@@ -243,6 +265,14 @@ func _refresh_ui() -> void:
 	var is_my_draft_turn: bool = draft_active and can_network_act and active_draft_pid == my_id
 	var my_turn: bool = (not draft_active and not cur.is_empty() and int(cur["id"]) == my_id and not engine.is_game_over and can_network_act)
 	var me: Dictionary = engine.find_player(my_id)
+	var is_2v2: bool = engine.team_2v2_active
+	var is_local_ghost: bool = is_2v2 and engine.is_ghost_player(my_id)
+	if Network != null:
+		Network.local_is_team_2v2 = is_2v2
+	if not (is_2v2 and my_turn and engine.can_swap_with_teammate(my_id)):
+		_team_swap_mode = false
+		_swap_selected_my_cid = ""
+		_swap_selected_mate_cid = ""
 
 	if not is_my_draft_turn:
 		_draft_selected_hand_card_id = ""
@@ -267,7 +297,10 @@ func _refresh_ui() -> void:
 			AppOverlay.play_turn_sound(effective_turn_pid == my_id)
 
 	if _direction_indicator != null:
+		_direction_indicator.visible = not is_2v2
 		_direction_indicator.set_direction(engine.direction)
+	if current_card_panel != null:
+		current_card_panel.visible = not is_2v2
 
 	var pen_txt: String = ""
 	if engine.pending_penalty_type == CardCatalog.W_PLUS2:
@@ -283,21 +316,21 @@ func _refresh_ui() -> void:
 			turn_sb.border_color = Color(0.38, 0.86, 1.0, 1.0)
 			turn_sb.set_border_width_all(5)
 			turn_sb.set_corner_radius_all(12)
-			turn_label.text = ">> YOUR SWAP! <<"
+			turn_label.text = tr(">> YOUR SWAP! <<")
 			turn_label.add_theme_color_override("font_color", Color(0.56, 0.92, 1.0))
 		else:
 			turn_sb.bg_color = Color(0.10, 0.15, 0.22, 0.88)
 			turn_sb.border_color = Color(0.28, 0.55, 0.72, 0.75)
 			turn_sb.set_border_width_all(2)
 			turn_sb.set_corner_radius_all(12)
-			turn_label.text = "Swap: %s" % draft_name
+			turn_label.text = tr("Swap: %s") % draft_name
 			turn_label.add_theme_color_override("font_color", Color(0.76, 0.90, 1.0))
 	elif my_turn:
 		turn_sb.bg_color = Color(0.24, 0.21, 0.08, 0.95)
 		turn_sb.border_color = Color(1.0, 0.85, 0.18, 1.0)
 		turn_sb.set_border_width_all(5)
 		turn_sb.set_corner_radius_all(12)
-		turn_label.text = ">> YOUR TURN! <<%s" % pen_txt
+		turn_label.text = tr(">> YOUR TURN! <<%s") % pen_txt
 		turn_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.2))
 	else:
 		turn_sb.bg_color = Color(0.12, 0.14, 0.18, 0.85)
@@ -368,7 +401,19 @@ func _refresh_ui() -> void:
 				"dom_streak": engine.get_player_domination_streak(pid) if engine.players.size() == 2 else 0
 			}
 		var is_watched: bool = (_is_spectating and pid == _spectate_target_id)
-		var panel := OpponentPanelFactory.create_opponent_panel(p, is_turn, is_off, show_craft_info, cs, show_tokens, has_tok, tok_cd, score_info, is_watched)
+		var p_is_ghost: bool = is_2v2 and engine.is_ghost_player(pid)
+		var p_is_mate: bool = is_2v2 and my_id > 0 and engine.get_player_team(pid) == engine.get_player_team(my_id) and engine.get_player_team(my_id) != 0
+		var team_badge_str: String = ""
+		if is_2v2:
+			if p_is_ghost:
+				team_badge_str = tr("[GHOST]")
+			elif p_is_mate:
+				team_badge_str = tr("[TEAM]")
+			else:
+				var pt: int = engine.get_player_team(pid)
+				if pt == 1 or pt == 2:
+					team_badge_str = "[T%d]" % pt
+		var panel := OpponentPanelFactory.create_opponent_panel(p, is_turn, is_off, show_craft_info, cs, show_tokens, has_tok, tok_cd, score_info, is_watched, team_badge_str, p_is_mate, p_is_ghost)
 		if _is_spectating and int(p.get("finished_rank", 0)) == 0:
 			panel.mouse_filter = Control.MOUSE_FILTER_STOP
 			panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -391,6 +436,7 @@ func _refresh_ui() -> void:
 		engine.get_player_combo_multiplier(my_id),
 		engine.get_player_domination_streak(my_id) if engine.players.size() == 2 else 0
 	)
+	TableHudBadges.update_score_leaderboard(_score_leaderboard_refs, is_sr, engine, my_id)
 	var score_anchors: Dictionary = _compute_score_anchors(my_id)
 	var fx_res: Dictionary = ScorePopupFx.spawn_popups_from_engine(
 		self,
@@ -406,7 +452,7 @@ func _refresh_ui() -> void:
 
 	# Current card with physical slam/bounce animation when changed (300x420 = 5:7)
 	UiUtils.clear_children(current_card_panel)
-	if engine.current_card != null:
+	if not is_2v2 and engine.current_card != null:
 		var is_new: bool = (engine.current_card.id != _last_played_card_id)
 		_last_played_card_id = engine.current_card.id
 		var cc := CardVisualFactory.create_card_visual(engine.current_card, Vector2(300, 420), 52)
@@ -422,19 +468,28 @@ func _refresh_ui() -> void:
 			tw.parallel().tween_property(cc, "rotation", randf_range(-0.03, 0.03), 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 			tw.parallel().tween_property(cc, "modulate", Color(1.0, 1.0, 1.0, 1.0), 0.2)
 
-	# Compact History
-	UiUtils.clear_children(history_container)
-	var hist_end: int = engine.played_cards.size() - 2
-	var hist_start: int = maxi(0, engine.played_cards.size() - 11)
-	for i in range(hist_end, hist_start - 1, -1):
-		var hist_card: Card = engine.played_cards[i]
-		var hc := CardVisualFactory.create_card_visual(hist_card, Vector2(86, 120), 19)
-		hc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		CardVisualFactory.attach_played_by_badge(hc, hist_card.played_by)
-		history_container.add_child(hc)
-	scroll_history.scroll_horizontal = 0
+	if _team_2v2_ui != null:
+		_team_2v2_ui.sync_state(engine, my_id, my_turn, _team_swap_mode, _swap_selected_my_cid, _swap_selected_mate_cid)
+
+	# Compact History (dual L/R lanes in 2v2 mode)
 	if _history_drawer != null:
-		_history_drawer.set_has_cards(hist_end >= hist_start)
+		_history_drawer.set_dual_mode(is_2v2)
+	if is_2v2:
+		if _history_drawer != null:
+			_history_drawer.update_dual_history(engine.team_piles)
+	else:
+		UiUtils.clear_children(history_container)
+		var hist_end: int = engine.card_history.size() - 2
+		var hist_start: int = maxi(0, engine.card_history.size() - 11)
+		for i in range(hist_end, hist_start - 1, -1):
+			var hist_card: Card = engine.card_history[i]
+			var hc := CardVisualFactory.create_card_visual(hist_card, Vector2(86, 120), 19)
+			hc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			CardVisualFactory.attach_played_by_badge(hc, hist_card.played_by)
+			history_container.add_child(hc)
+		scroll_history.scroll_horizontal = 0
+		if _history_drawer != null:
+			_history_drawer.set_has_cards(hist_end >= hist_start)
 
 	# Open Market or Draw Deck
 	var market_anim_ctx: Dictionary = {}
@@ -454,9 +509,12 @@ func _refresh_ui() -> void:
 			btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			UiUtils.apply_empty_button_style(btn, _empty_btn_sb)
 			var block_purple_take: bool = tc.is_purple_craft() and my_purple_count >= 3 and not (is_my_draft_turn and sel_hand_is_purple)
+			var ghost_full: bool = is_local_ghost and (not me.is_empty()) and me.get("hand", []).size() >= Team2v2Rules.GHOST_MAX_HAND
 			var can_take_slot: bool = false
 			if is_my_draft_turn:
 				can_take_slot = not block_purple_take
+			elif is_local_ghost:
+				can_take_slot = my_turn and (not ghost_full) and engine.pending_trade.is_empty()
 			else:
 				can_take_slot = (not block_purple_take) and my_turn and engine.pending_trade.is_empty() and engine.pending_craft_choice.is_empty() and (engine.taken_from_table_this_turn == null or engine.pending_penalty_type != 0)
 			var is_draft_market_sel: bool = is_my_draft_turn and i == _draft_selected_market_idx
@@ -480,8 +538,9 @@ func _refresh_ui() -> void:
 		deck_btn.custom_minimum_size = Vector2(150, 210)
 		deck_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		deck_btn.add_theme_font_size_override("font_size", 26)
-		deck_btn.text = "Draw\nDeck"
-		deck_btn.disabled = not (my_turn and engine.pending_trade.is_empty() and engine.pending_craft_choice.is_empty() and (engine.taken_from_table_this_turn == null or engine.pending_penalty_type != 0))
+		deck_btn.text = tr("Draw\nDeck")
+		var ghost_full_deck: bool = is_local_ghost and (not me.is_empty()) and me.get("hand", []).size() >= Team2v2Rules.GHOST_MAX_HAND
+		deck_btn.disabled = not (my_turn and (not ghost_full_deck) and engine.pending_trade.is_empty() and engine.pending_craft_choice.is_empty() and (engine.taken_from_table_this_turn == null or engine.pending_penalty_type != 0))
 		deck_btn.set_meta("skip_ui_click", true)
 		deck_btn.pressed.connect(_on_market_clicked.bind(0))
 		table_container.add_child(deck_btn)
@@ -504,9 +563,11 @@ func _refresh_ui() -> void:
 			if is_my_draft_turn:
 				var blocked_by_purple_cap: bool = sel_market_is_purple and my_purple_count >= 3 and not c.is_purple_craft()
 				can_play = (not c.is_trade_locked) and (not blocked_by_purple_cap)
+			elif _team_swap_mode and my_turn:
+				can_play = (not c.is_trade_locked)
 			else:
 				can_play = (can_network_act and bool(engine.can_play_card(my_id, c).get("can", false)))
-		var is_draft_hand_sel: bool = (not _is_spectating) and is_my_draft_turn and c.id == _draft_selected_hand_card_id
+		var is_draft_hand_sel: bool = (not _is_spectating) and ((is_my_draft_turn and c.id == _draft_selected_hand_card_id) or (_team_swap_mode and c.id == _swap_selected_my_cid))
 		var card_vis := CardVisualFactory.create_interactive_card(c, Vector2(180, 252), 38, btn, 1.08 if can_play else 1.04, true)
 		card_vis.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		card_vis.size = Vector2(180, 252)
@@ -530,10 +591,10 @@ func _refresh_ui() -> void:
 		_spectator_bar.sync_state(can_spectate, _is_spectating, watch_name, display_hand.size(), active_spectate_opps.size())
 
 	# Action buttons
-	pass_button.visible = (not draft_active) and my_turn and engine.taken_from_table_this_turn != null and engine.pending_penalty_type == 0 and engine.pending_craft_choice.is_empty()
-	var show_uno: bool = (not draft_active) and (not me.is_empty() and int(me["finished_rank"]) == 0 and me["hand"].size() == 2 and my_turn and engine.pending_craft_choice.is_empty() and not engine.uno_called.get(my_id, false))
+	pass_button.visible = (not draft_active) and my_turn and (is_local_ghost or (engine.taken_from_table_this_turn != null and engine.pending_penalty_type == 0 and engine.pending_craft_choice.is_empty()))
+	var show_uno: bool = (not draft_active) and (not is_local_ghost) and (not me.is_empty() and int(me["finished_rank"]) == 0 and me["hand"].size() == 2 and my_turn and engine.pending_craft_choice.is_empty() and not engine.uno_called.get(my_id, false))
 	uno_button.visible = show_uno
-	trade_button.visible = (not draft_active) and my_turn and engine.taken_from_table_this_turn == null and engine.pending_penalty_type == 0 and engine.pending_trade.is_empty() and engine.can_offer_any_trade(my_id)
+	trade_button.visible = (not draft_active) and (not is_local_ghost) and my_turn and engine.taken_from_table_this_turn == null and engine.pending_penalty_type == 0 and engine.pending_trade.is_empty() and engine.can_offer_any_trade(my_id)
 
 	if draft_active or not my_turn or not engine.pending_craft_choice.is_empty():
 		if _color_picker_ui != null:
@@ -592,6 +653,21 @@ func _on_hand_card_clicked(card_id: String) -> void:
 			return
 		_draft_selected_hand_card_id = "" if _draft_selected_hand_card_id == card_id else card_id
 		if _try_auto_opening_swap(my_id):
+			return
+		_refresh_ui()
+		return
+	if _team_swap_mode and engine != null and engine.team_2v2_active:
+		var swap_card := engine.get_card_by_id(my_id, card_id)
+		if swap_card == null or swap_card.is_trade_locked:
+			return
+		_swap_selected_my_cid = "" if _swap_selected_my_cid == card_id else card_id
+		if _swap_selected_my_cid != "" and _swap_selected_mate_cid != "":
+			var mc_id: String = _swap_selected_mate_cid
+			var hc_id: String = _swap_selected_my_cid
+			_team_swap_mode = false
+			_swap_selected_my_cid = ""
+			_swap_selected_mate_cid = ""
+			_submit_swap_teammate(hc_id, mc_id)
 			return
 		_refresh_ui()
 		return
@@ -738,7 +814,7 @@ func _on_color_chosen(clr: int) -> void:
 
 func _on_market_clicked(idx: int) -> void:
 	if not _can_local_interact():
-		status_label.text = "Reconnecting... please wait."
+		status_label.text = tr("Reconnecting... please wait.")
 		return
 	var my_id: int = _get_local_player_id()
 	if engine != null and engine.opening_draft_active:
@@ -762,6 +838,41 @@ func _on_uno_pressed() -> void:
 
 func _on_return_trade_pressed() -> void:
 	_submit_return_trade()
+
+func _on_team_pile_clicked(pile_idx: int) -> void:
+	if not _can_local_interact():
+		return
+	_submit_select_pile(pile_idx)
+
+func _on_team_skip_blocked_pressed() -> void:
+	if not _can_local_interact():
+		return
+	_submit_skip_blocked_pile()
+
+func _on_team_swap_toggle_pressed() -> void:
+	if not _can_local_interact() or engine == null:
+		return
+	var my_id: int = _get_local_player_id()
+	if not engine.can_swap_with_teammate(my_id):
+		return
+	_team_swap_mode = not _team_swap_mode
+	_swap_selected_my_cid = ""
+	_swap_selected_mate_cid = ""
+	_refresh_ui()
+
+func _on_teammate_swap_card_clicked(mate_card_id: String) -> void:
+	if not _can_local_interact() or not _team_swap_mode or engine == null:
+		return
+	_swap_selected_mate_cid = "" if _swap_selected_mate_cid == mate_card_id else mate_card_id
+	if _swap_selected_my_cid != "" and _swap_selected_mate_cid != "":
+		var mc_id: String = _swap_selected_mate_cid
+		var hc_id: String = _swap_selected_my_cid
+		_team_swap_mode = false
+		_swap_selected_my_cid = ""
+		_swap_selected_mate_cid = ""
+		_submit_swap_teammate(hc_id, mc_id)
+		return
+	_refresh_ui()
 
 func _update_turn_pulse(is_my_turn: bool) -> void:
 	if _turn_focus_fx != null:
@@ -893,7 +1004,7 @@ func _on_trade_pressed() -> void:
 
 	if _selected_trade_card_id == "":
 		var empty_lbl := Label.new()
-		empty_lbl.text = "No unlocked cards available to trade."
+		empty_lbl.text = tr("No unlocked cards available to trade.")
 		trade_offer_cards.add_child(empty_lbl)
 
 	_refresh_trade_offer_selection()
@@ -902,7 +1013,7 @@ func _on_trade_pressed() -> void:
 func _on_send_trade_offer_pressed() -> void:
 	trade_offer_panel.visible = false
 	if _selected_trade_target_id == 0 or _selected_trade_card_id == "":
-		status_label.text = "Select both an opponent and an unlocked card."
+		status_label.text = tr("Select both an opponent and an unlocked card.")
 		return
 	_submit_request_trade(_selected_trade_target_id, _selected_trade_card_id)
 
@@ -919,8 +1030,8 @@ func _show_incoming_trade_modal() -> void:
 		return
 	var card_kind: String = str(engine.pending_trade.get("card_from_kind", "number"))
 	var is_purple: bool = bool(engine.pending_trade.get("card_from_is_purple", false))
-	var kind_txt: String = "purple card" if is_purple else ("Special card" if card_kind == "special" else "Number card")
-	incoming_trade_title.text = "%s offers you a %s! Pick a card to swap:" % [sender.get("name", "Opponent"), kind_txt]
+	var kind_txt: String = tr("Purple card") if is_purple else (tr("Special card") if card_kind == "special" else tr("Number card"))
+	incoming_trade_title.text = tr("%s offers you a %s! Pick a card to swap:") % [sender.get("name", tr("Player")), kind_txt]
 	if _trade_preview != null:
 		_trade_preview.set_incoming_title(str(sender.get("name", "Opponent")), card_kind, is_purple)
 		_trade_preview.set_card_kind(card_kind, is_purple)

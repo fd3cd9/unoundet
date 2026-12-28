@@ -25,7 +25,7 @@ func prepare_outgoing(raw_text: String) -> String:
 	last_sent_msec = Time.get_ticks_msec()
 	return cleaned
 
-func push_entry(sender_id: int, sender_name: String, text: String, is_system: bool, local_player_id: int, is_spectator: bool = false) -> Dictionary:
+func push_entry(sender_id: int, sender_name: String, text: String, is_system: bool, local_player_id: int, is_spectator: bool = false, is_team: bool = false) -> Dictionary:
 	var clean_txt: String = text.strip_edges()
 	if clean_txt == "":
 		return {}
@@ -36,7 +36,8 @@ func push_entry(sender_id: int, sender_name: String, text: String, is_system: bo
 		"sender_name": sender_name,
 		"text": clean_txt,
 		"is_system": is_system,
-		"is_spectator": is_spectator
+		"is_spectator": is_spectator,
+		"is_team": is_team
 	}
 	history.append(entry)
 	while history.size() > MAX_CHAT_HISTORY:

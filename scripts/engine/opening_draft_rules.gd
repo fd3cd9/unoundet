@@ -12,12 +12,37 @@ static func init_opening_draft(engine: GameEngine) -> void:
 	if total < 2 or engine.table_cards.is_empty():
 		return
 
-	# Reverse turn order so late movers pick first, and the starter chooses last.
-	for step in range(total - 1, -1, -1):
-		var idx: int = (engine.turn_index + step * engine.direction) % total
-		if idx < 0:
-			idx += total
-		engine.opening_draft_queue.append(int(engine.players[idx].get("id", 0)))
+	if engine.team_2v2_active:
+		var starter_team: int = engine.team_turn_team
+		var other_team: int = 3 - starter_team
+		var other_roster: Array = engine.team_rosters.get(other_team, []).duplicate()
+		var starter_roster: Array = engine.team_rosters.get(starter_team, []).duplicate()
+		# Reverse order inside starter team so captain ends up picking last overall
+		var s_cap: int = clampi(int(engine.team_captain_idx.get(starter_team, 0)), 0, maxi(0, starter_roster.size() - 1))
+		var starter_ordered: Array = []
+		if starter_roster.size() == 2:
+			starter_ordered = [int(starter_roster[1 - s_cap]), int(starter_roster[s_cap])]
+		elif starter_roster.size() == 1:
+			starter_ordered = [int(starter_roster[0])]
+		var o_cap: int = clampi(int(engine.team_captain_idx.get(other_team, 0)), 0, maxi(0, other_roster.size() - 1))
+		var other_ordered: Array = []
+		if other_roster.size() == 2:
+			other_ordered = [int(other_roster[1 - o_cap]), int(other_roster[o_cap])]
+		elif other_roster.size() == 1:
+			other_ordered = [int(other_roster[0])]
+		var max_len: int = maxi(other_ordered.size(), starter_ordered.size())
+		for i in range(max_len):
+			if i < other_ordered.size():
+				engine.opening_draft_queue.append(int(other_ordered[i]))
+			if i < starter_ordered.size():
+				engine.opening_draft_queue.append(int(starter_ordered[i]))
+	else:
+		# Reverse turn order so late movers pick first, and the starter chooses last.
+		for step in range(total - 1, -1, -1):
+			var idx: int = (engine.turn_index + step * engine.direction) % total
+			if idx < 0:
+				idx += total
+			engine.opening_draft_queue.append(int(engine.players[idx].get("id", 0)))
 
 	engine.opening_draft_active = not engine.opening_draft_queue.is_empty()
 	if engine.opening_draft_active:

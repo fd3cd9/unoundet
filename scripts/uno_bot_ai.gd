@@ -41,10 +41,16 @@ static func _remaining_hand(hand: Array, exclude_id: String) -> Array:
 static func _pick_change_hands_target(engine: GameEngine, bot_id: int) -> Dictionary:
 	var best_player: Dictionary = {}
 	var best_count: int = 999999
+	var my_team: int = engine.get_player_team(bot_id) if engine.team_2v2_active else 0
 	for p in engine.players:
 		var pid: int = int(p.get("id", 0))
 		if pid == bot_id or int(p.get("finished_rank", 0)) > 0:
 			continue
+		if engine.team_2v2_active:
+			if engine.is_ghost_player(pid):
+				continue
+			if my_team != 0 and int(p.get("team", 0)) == my_team:
+				continue
 		var sz: int = p.get("hand", []).size()
 		if sz < best_count:
 			best_count = sz
@@ -238,10 +244,138 @@ static func _get_next_active_player(engine: GameEngine, from_player_id: int) -> 
 static func _should_hold_plus4(engine: GameEngine, bot_id: int, bot_hand: Array) -> bool:
 	if bot_hand.size() <= 1:
 		return false
+	if engine.team_2v2_active:
+		var my_team: int = engine.get_player_team(bot_id)
+		for p in engine.players:
+			var pid: int = int(p.get("id", 0))
+			if int(p.get("finished_rank", 0)) > 0 or engine.is_ghost_player(pid):
+				continue
+			if int(p.get("team", 0)) != my_team and p.get("hand", []).size() == 1:
+				return false
+		return true
 	var next_p: Dictionary = _get_next_active_player(engine, bot_id)
 	if not next_p.is_empty() and next_p.get("hand", []).size() == 1:
 		return false
 	return true
+
+static func _card_matches_pile_card(c: Card, top: Card) -> bool:
+	if c == null or top == null:
+		return false
+	if CardCatalog.is_wild_free_play(c.weight):
+		return true
+	return c.clr == top.clr or c.weight == top.weight
+
+static func _hand_has_match_for_pile(hand: Array, pile: Dictionary) -> bool:
+	var top: Card = pile.get("current_card", null)
+	for c in hand:
+		if _card_matches_pile_card(c, top):
+			return true
+	return false
+
+static func _handle_2v2_ghost_turn(engine: GameEngine, bot_id: int, current: Dictionary) -> void:
+	var hand: Array = current.get("hand", [])
+	if hand.size() >= Team2v2Rules.GHOST_MAX_HAND:
+		engine.pass_turn(bot_id)
+		return
+	if not engine.settings.enable_open_market:
+		if hand.size() < 2:
+			engine.draw_market_card(bot_id, 0)
+		else:
+			engine.pass_turn(bot_id)
+		return
+	var best_idx: int = -1
+	var best_score: float = 0.0
+	for i in range(engine.table_cards.size()):
+		var tc: Card = engine.table_cards[i]
+		var s: float = 0.0
+		if tc.weight == CardCatalog.W_PLUS4:
+			s = 100.0
+		elif tc.weight == CardCatalog.W_WILD:
+			s = 85.0
+		elif tc.weight == CardCatalog.W_PLUS2:
+			s = 75.0
+		elif tc.weight == CardCatalog.W_BLOCK or tc.weight == CardCatalog.W_REVERSE:
+			s = 55.0
+		else:
+			for pile in engine.team_piles:
+				if _card_matches_pile_card(tc, pile.get("current_card", null)):
+					s = maxf(s, 45.0)
+			if s <= 0.0 and hand.size() < 2:
+				s = 20.0
+		if s > best_score:
+			best_score = s
+			best_idx = i
+	if best_idx >= 0 and (best_score >= 45.0 or hand.size() < 2):
+		engine.draw_market_card(bot_id, best_idx)
+	else:
+		engine.pass_turn(bot_id)
+
+static func _maybe_2v2_choose_pile(engine: GameEngine, bot_id: int, bot_hand: Array) -> void:
+	if engine.team_piles.size() < 2 or engine.is_pile_locked_for_player(bot_id):
+		return
+	var mate_id: int = engine.get_teammate_id(bot_id)
+	var mate_is_alive: bool = (mate_id > 0 and not engine.is_ghost_player(mate_id))
+	var mate_hand: Array = []
+	if mate_is_alive:
+		var mate_p: Dictionary = engine.find_player(mate_id)
+		mate_hand = mate_p.get("hand", [])
+
+	var best_idx: int = engine.get_effective_pile_idx(bot_id)
+	var best_score: int = -9999
+	for idx in [0, 1]:
+		var pile: Dictionary = engine.team_piles[idx]
+		var other: Dictionary = engine.team_piles[1 - idx]
+		var sc: int = 0
+		if bool(pile.get("blocked", false)):
+			sc -= 30
+		if _hand_has_match_for_pile(bot_hand, pile):
+			sc += 40
+		if mate_is_alive:
+			if bool(other.get("blocked", false)):
+				sc -= 15
+			if _hand_has_match_for_pile(mate_hand, other):
+				sc += 25
+		if sc > best_score:
+			best_score = sc
+			best_idx = idx
+	if best_idx != engine.get_effective_pile_idx(bot_id):
+		engine.select_pile(bot_id, best_idx)
+
+static func _maybe_2v2_swap_teammate(engine: GameEngine, bot_id: int, bot_hand: Array) -> void:
+	if not engine.can_swap_with_teammate(bot_id):
+		return
+	var p_idx: int = engine.get_effective_pile_idx(bot_id)
+	if engine.team_piles.size() < 2:
+		return
+	var pile: Dictionary = engine.team_piles[p_idx]
+	if bool(pile.get("blocked", false)):
+		return
+	if _hand_has_match_for_pile(bot_hand, pile):
+		return
+	var mate_id: int = engine.get_teammate_id(bot_id)
+	var mate_p: Dictionary = engine.find_player(mate_id)
+	if mate_p.is_empty():
+		return
+	var top: Card = pile.get("current_card", null)
+	var wanted_card: Card = null
+	for mc in mate_p.get("hand", []):
+		if not mc.is_trade_locked and _card_matches_pile_card(mc, top):
+			wanted_card = mc
+			break
+	if wanted_card == null:
+		return
+	var give_card: Card = null
+	for my_c in bot_hand:
+		if not my_c.is_trade_locked and not CardCatalog.is_wild_free_play(my_c.weight):
+			give_card = my_c
+			break
+	if give_card == null:
+		for my_c2 in bot_hand:
+			if not my_c2.is_trade_locked:
+				give_card = my_c2
+				break
+	if give_card != null:
+		engine.swap_with_teammate(bot_id, give_card.id, wanted_card.id)
 
 static func make_bot_move(engine: GameEngine, bot_id: int) -> void:
 	if engine == null or engine.is_game_over:
@@ -265,6 +399,11 @@ static func make_bot_move(engine: GameEngine, bot_id: int) -> void:
 	if engine.opening_draft_active:
 		return
 
+	# 2v2 Ghost turn
+	if engine.team_2v2_active and engine.is_ghost_player(bot_id):
+		_handle_2v2_ghost_turn(engine, bot_id, current)
+		return
+
 	# 0. Complete pending Supercard craft choice if active
 	if not engine.pending_craft_choice.is_empty():
 		if int(engine.pending_craft_choice.get("player_id", 0)) == bot_id:
@@ -283,10 +422,25 @@ static func make_bot_move(engine: GameEngine, bot_id: int) -> void:
 
 	var bot_hand: Array = current["hand"]
 
-	# 1. Handle active +2 penalty (counter with +2, +4, or +8)
+	if engine.team_2v2_active:
+		_maybe_2v2_choose_pile(engine, bot_id, bot_hand)
+		Team2v2Rules.sync_active_pile_view(engine)
+		if engine.pending_penalty_type == 0:
+			var act_idx: int = engine.get_effective_pile_idx(bot_id)
+			if engine.team_piles.size() >= 2 and bool(engine.team_piles[act_idx].get("blocked", false)):
+				engine.skip_blocked_pile(bot_id)
+				return
+			_maybe_2v2_swap_teammate(engine, bot_id, bot_hand)
+			bot_hand = current["hand"]
+
+	var allow_escalation: bool = engine.settings == null or engine.settings.enable_penalty_escalation
+
+	# 1. Handle active +2 penalty (counter with allowed penalty cards)
 	if engine.pending_penalty_type == CardCatalog.W_PLUS2:
 		if engine.plus_two_taken_this_penalty == 0:
 			for wanted_w in [CardCatalog.W_PLUS2, CardCatalog.W_PLUS4, CardCatalog.W_PLUS8]:
+				if not CardCatalog.can_counter_penalty(engine.pending_penalty_type, wanted_w, allow_escalation):
+					continue
 				for c in bot_hand:
 					if c.weight == wanted_w:
 						_play_chosen_card(engine, bot_id, bot_hand, c)
@@ -310,10 +464,12 @@ static func make_bot_move(engine: GameEngine, bot_id: int) -> void:
 				break
 		return
 
-	# 2. Handle active +4 penalty (counter with +4 or +8)
+	# 2. Handle active +4 penalty (counter with allowed penalty cards)
 	if engine.pending_penalty_type == CardCatalog.W_PLUS4:
 		if engine.plus_two_taken_this_penalty == 0:
 			for wanted_w in [CardCatalog.W_PLUS4, CardCatalog.W_PLUS8]:
+				if not CardCatalog.can_counter_penalty(engine.pending_penalty_type, wanted_w, allow_escalation):
+					continue
 				for c in bot_hand:
 					if c.weight == wanted_w:
 						_play_chosen_card(engine, bot_id, bot_hand, c)
@@ -325,7 +481,7 @@ static func make_bot_move(engine: GameEngine, bot_id: int) -> void:
 	if engine.pending_penalty_type == CardCatalog.W_PLUS8:
 		if engine.plus_two_taken_this_penalty == 0:
 			for c in bot_hand:
-				if c.weight == CardCatalog.W_PLUS8:
+				if CardCatalog.can_counter_penalty(engine.pending_penalty_type, c.weight, allow_escalation):
 					_play_chosen_card(engine, bot_id, bot_hand, c)
 					return
 		engine.draw_market_card(bot_id, 0)
